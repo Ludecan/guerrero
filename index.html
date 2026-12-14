@@ -232,7 +232,7 @@ function playerHits(def){const P=G.p;
     const rad=def.range*.7+e.r;
     if(Math.abs(e.x-hx)<rad&&Math.abs(e.y-P.y)<rad*.85&&Math.abs((e.z||0)-P.z)<75){
       P.atkHits.add(e.id);
-      let dmg=def.dmg;
+      let dmg=def.dmg*P.st.dmg;
       if(P.riposte>0)dmg*=2;
       if(e.state==='stagger')dmg*=1.5;
       damageEnemy(e,dmg,P.facing*def.kb,def);
@@ -989,7 +989,7 @@ function updateProj(dt){const P=G.p;
         }
       }
     }
-    if(pr.type==='fire'||pr.type==='bolt'){
+    if(pr.type==='fire'||pr.type==='bolt'||pr.type==='snake'){
       if(Math.random()<.7)G.parts.push({x:pr.x,y:pr.y-pr.z,vx:rnd(-20,20),vy:rnd(-20,20),life:.25,max:.25,c:pr.type==='fire'?'#f80':'#6e8',s:2.5,g:0});
       if(P.state!=='dead'&&P.invuln<=0&&Math.abs(pr.x-P.x)<pr.r+13&&Math.abs(pr.y-P.y)<pr.r+11&&Math.abs(pr.z-P.z)<45){
         if(P.parryT>0){deflect(pr);pr.life=0}
@@ -1074,11 +1074,11 @@ function pickUpgrade(i){
     if(u.id==='aura')G.abT.aura=.5;
   }else{
     st.lv[u.id]++;
-    if(u.id==='speed')st.spd=1+.12*st.lv.speed;
+    if(u.id==='speed')st.spd=P.cls.spd*(1+.12*st.lv.speed);
     else if(u.id==='dmg')st.dmg=1+.15*st.lv.dmg;
     else if(u.id==='aspd')st.aspd=1+.15*st.lv.aspd;
     else if(u.id==='vigor'){P.maxhp+=25;P.hp+=25}
-    else if(u.id==='regen')st.regen=.6*st.lv.regen;
+    else if(u.id==='regen')st.regen=(P.cls.regen||0)+.6*st.lv.regen;
     else if(u.id==='magnet')st.magnet=70+55*st.lv.magnet;
     else if(u.id==='parry'){st.pw=1+.35*st.lv.parry;st.pc=1-.2*st.lv.parry}
   }
@@ -2327,8 +2327,8 @@ function drawPause(){
   ctx.fillStyle='#e8dcc0';
   ctx.fillText('PAUSA',W/2,200);
   ctx.font='13px monospace';ctx.fillStyle='#cfd6e0';
-  ctx.fillText('Z/J: ataque · X/K: fuerte · ESPACIO: salto · SHIFT: esquiva',W/2,250);
-  ctx.fillText('V/L: parry · P: continuar · M: silencio',W/2,272);
+  ctx.fillText('Z/J: ataque · X/K: fuerte · ESPACIO: salto · SHIFT/L: esquiva',W/2,250);
+  ctx.fillText('V: parry · P: continuar · M: silencio',W/2,272);
   ctx.textAlign='left';
 }
 function drawLevelUp(){

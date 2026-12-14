@@ -50,7 +50,7 @@ te da el poder (o la habilidad) que tú elijas.
 | Golpe fuerte | X / K |
 | Salto | ESPACIO / C |
 | Dash / esquiva (i-frames) | SHIFT / L |
-| Parry | V / L-vecino: `V` |
+| Parry | V |
 | Elegir mejora | 1 / 2 / 3 o clic |
 | Elegir clase (título) | ← → o 1-7 |
 | Pausa | P / ESC |
@@ -174,7 +174,7 @@ nivel actual → siguiente. Selección con `1/2/3` o clic.
 | ice | Aliento de hielo | Cono 190 px, daño 10+5·nv, ralentiza 1.2+0.3·nv s | 4.5→2.5 s |
 | orbit | Espadas orbitantes | 1 espada por nivel orbitando (daño 10+4·nv, cd por enemigo 0.4 s) | continuo |
 | aura | Aura sagrada | Daño 3+2·nv cada 0.5 s en radio 60+12·nv | continuo |
-| arrow | Flecha astral | Dispara al más cercano (8+4·nv); nv3 doble cadencia | 1.6→0.6 s |
+| arrow | Flecha astral | Dispara al más cercano (8+4·nv) | 1.6→0.6 s |
 
 **FX adherentes:** todo fx anclado al jugador lleva `follow:1` (+ `oy` = offset vertical):
 aura sagrada, aliento de hielo (el cono además voltea con el facing), nova de fuego, strike
@@ -329,3 +329,7 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   **siguen al jugador** (`follow`+`oy`), igual que aura/hielo; las partículas del aliento del
   dragón nacen en su **boca** (anclaje en el aire `e.y-e.z-40`) y caen en arco hacia el cono.
   Fix de profundidad de proyectiles (y = carril, z = altura).
+- **v0.4.2** — Fix: el daño cuerpo a cuerpo escala con **Filo** (`st.dmg` en `playerHits`); las
+  serpientes de la gorgona dañan y son pareables; **Velocidad** y **Regeneración** apilan sobre la
+  base de clase en vez de sobrescribirla; texto de pausa corregido (`L` = esquiva, `V` = parry).
+  GDD §5.4: flecha astral describe la reducción de CD real (no hay doble cadencia en nv3).
