@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.0 (build v0.2)
+> Game Design Document · versión 1.1 (build v0.4.3)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -98,7 +98,7 @@ Permite cancelar la recover de un ataque.
 - Muerte: animación de caída, pantalla «HAS CAÍDO» con estadísticas.
 
 ### 4.5 Curación
-- Poción (drop ~10-22 %): +30 vida y desintoxica.
+- Poción (drop 10 % de cualquier enemigo; garantizada al morir la Araña madre): +30 vida y desintoxica.
 - Stat **Regeneración**: 0.6 vida/s por nivel.
 
 ### 4.6 Clases jugables (AD&D 2ª edición)
@@ -130,7 +130,8 @@ Notas de diseño:
 
 ### 5.1 Gemas de EXP
 - Cada enemigo muerto suelta gema según tabla (valor y probabilidad).
-- Mini-jefes sueltan ráfagas de gemas (dragón 6×2, lobo alfa 4×3, araña madre 3×2).
+- Mini-jefes sueltan ráfagas de gemas (dragón 6×2, lobo alfa 4×3, araña madre 3×2);
+  el Death Knight, en cambio, 1 gema segura (ver tabla).
 - Radio de imán base **70 px** (+55/nivel de Imán); las gemas son atraídas y volan al jugador.
 - Caducidad 22 s (parpadean antes de desaparecer).
 
@@ -141,6 +142,7 @@ Notas de diseño:
 | Lobo | 2 | 60 % |
 | Orco | 2 | 70 % |
 | Gorgona | 3 | 70 % |
+| Death Knight (mini) | 3 | 100 % |
 
 ### 5.2 Curva de nivel
 `xpNivel(l) = 5 + (l−1)×4`  →  Nv2: 5 · Nv3: 9 · Nv4: 13 · Nv5: 17 …
@@ -199,7 +201,7 @@ permanecen donde ocurrió el golpe.
 | **Gorgona** | 40 | 10 | Mantiene distancia; 2 serpientes teledirigidas; **mirada**: cono que petrifica 1 s | 3 |
 | **Esqueleto** | 26 | 12 | Brota del suelo; lenta; mandoble telegrafiado 0.5 s | 3-4 |
 | **Dragón** (mini) | 320 | 18 cono fuego | Vuela z≈64; aliento cónico telegrafiado 0.7 s; cola cuerpo a cuerpo (pareable) | 4 (x≈8100) |
-| **Death Knight** (mini) | 230 | 12-16 | Caballero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | 3 (x≈6600) |
+| **Death Knight** (mini) | 230 | 12-14 | Caballero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | 3 (x≈6600) |
 
 Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer.
 
@@ -289,7 +291,7 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
 
 ## 12. Balance actual (referencia rápida)
 
-- DPS cuerpo a cuerpo combo completo ≈ 33 dmg/0.7 s ≈ 47 dps (×Filo).
+- DPS cuerpo a cuerpo combo completo ≈ 33 dmg / 1.21 s (windup+active+recover de a1+a2+a3) ≈ 27 dps; ×Filo y acelera con Agilidad.
 - Fuerte: 26 dmg/0.74 s ≈ 35 dps pero con control de masas.
 - Araña muere en 3 golpes básicos; orco en ~9; dragón en ~35 (o habilidades acumuladas).
 - Necromante 640 HP ≈ 45-70 s de fight con parries y habilidades.
@@ -299,7 +301,6 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
 
 ## 13. Roadmap (ideas futuras)
 
-- Minijefe alternativo en cementerio (caballero muerto / caballero caído pareable).
 - Más mitología: basilisco (petrificar a distancia), quimera, fénix como aliado invocable.
 - Modo ruta: seleccionable al iniciar (rutas con modificadores).
 - Gamepad y touch (joystick virtual + botones).
@@ -333,3 +334,7 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   serpientes de la gorgona dañan y son pareables; **Velocidad** y **Regeneración** apilan sobre la
   base de clase en vez de sobrescribirla; texto de pausa corregido (`L` = esquiva, `V` = parry).
   GDD §5.4: flecha astral describe la reducción de CD real (no hay doble cadencia en nv3).
+- **v0.4.3** — Sincronización del GDD con el código (docs only, sin cambios de juego): cabecera a
+  build v0.4.3; poción con drop real (10 % + araña madre garantizada); daño del Death Knight 12-14;
+  su gema (valor 3, 100 %) documentada en §5.1; DPS real del combo completo ≈ 27 en §12; Death
+  Knight fuera del roadmap (implementado en v0.3).
