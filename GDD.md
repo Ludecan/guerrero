@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.1 (build v0.4.3)
+> Game Design Document · versión 1.2 (build v0.4.4)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -38,6 +38,7 @@ te da el poder (o la habilidad) que tú elijas.
 | Audio | WebAudio procedural: SFX por síntesis + música secuenciada (loop ambiental / modo jefe) |
 | Persistencia | Ninguna (sesión única); reinicio con `R` |
 | Entrada | Teclado (WASD/flechas + Z X ESPACIO SHIFT V) y clic en tarjetas de nivel |
+| Auto-pausa | Al perder foco la pestaña/ventana durante `play` (`visibilitychange`) |
 
 ---
 
@@ -203,7 +204,8 @@ permanecen donde ocurrió el golpe.
 | **Dragón** (mini) | 320 | 18 cono fuego | Vuela z≈64; aliento cónico telegrafiado 0.7 s; cola cuerpo a cuerpo (pareable) | 4 (x≈8100) |
 | **Death Knight** (mini) | 230 | 12-14 | Caballero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | 3 (x≈6600) |
 
-Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer.
+Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer. Los refuerzos del
+Lobo Alfa (aullar) y del Death Knight («¡Levántate!») solo se invocan si hay <10 enemigos vivos.
 
 ---
 
@@ -215,7 +217,7 @@ Arena al final del level (`camLock`), intro con banner y rugido. **640 HP, 3 fas
 | Acción | CD aprox | Descripción |
 |---|---|---|
 | Invocar | 5.5−0.7·fase | 2-3 esqueletos brotan del suelo (tope 5 vivos) |
-| Ráfaga | 4.2−0.5·fase | 3-5 rayos verdes en abanico |
+| Ráfaga | 4.2−0.5·fase | 3-5 rayos verdes en abanico (10 dmg c/u; **veneno 1.5 s** al impactar) |
 | Nubes de veneno | 7−0.8·fase (f≥2) | Lob lanzados → nube AoE verde que deriva hacia ti |
 | Nube de muerte | 9−fase (f≥2) | Gran nube púrpura que **te persigue** (22 dmg/s); telegraph con anillo punteado |
 | Mandoble | 2.4−0.3·fase | Cuerpo a cuerpo telegrafiado, **pareable** |
@@ -251,7 +253,8 @@ Zonas (paleta, decoración y nombre con banner): **El Bosque Susurrante** (0-260
   rugido (saws graves + noise), summon, fase, jingles win/lose.
 - **Música:** secuenciador de 32 pasos a 120 bpm (loop menor oscuro: bajo triangle + arpegio square + kick);
   **modo jefe** 152 bpm con batería completa. Mute con `M` (master gain 0).
-- El audio solo se inicializa tras el primer input (política de autoplay).
+- El audio solo se inicializa tras el primer **keydown** (política de autoplay): el clic en
+  tarjetas no lo inicializa, pero para empezar el juego hace falta ENTER de todos modos.
 
 ---
 
@@ -338,3 +341,7 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   build v0.4.3; poción con drop real (10 % + araña madre garantizada); daño del Death Knight 12-14;
   su gema (valor 3, 100 %) documentada en §5.1; DPS real del combo completo ≈ 27 en §12; Death
   Knight fuera del roadmap (implementado en v0.3).
+- **v0.4.4** — Documentación de comportamientos existentes no anotados (docs only): auto-pausa al
+  perder el foco (§2); los bolts de la ráfaga del jefe aplican veneno 1.5 s (§7); tope de <10
+  enemigos vivos para los refuerzos de Lobo Alfa / Death Knight (§6); el audio se inicializa en el
+  primer `keydown` (§9).
