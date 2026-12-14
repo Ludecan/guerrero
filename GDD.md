@@ -52,6 +52,7 @@ te da el poder (o la habilidad) que tú elijas.
 | Dash / esquiva (i-frames) | SHIFT / L |
 | Parry | V / L-vecino: `V` |
 | Elegir mejora | 1 / 2 / 3 o clic |
+| Elegir clase (título) | ← → o 1-7 |
 | Pausa | P / ESC |
 | Silencio | M |
 | Reiniciar (over/win) | R / ENTER |
@@ -89,6 +90,9 @@ Permite cancelar la recover de un ataque.
 
 ### 4.4 Estados y daño del jugador
 - Vida 100 (+Vigor). I-frames 0.9 s tras daño; parpadeo visible.
+- **Salto:** impulso `vz=345`, gravedad 980 px/s² aplicada en un bloque común a todos los
+  estados (bug histórico: solo corría en `attack`/`hurt`, causing saltos fantasma); aterrizaje
+  con polvo + sonido; ataque aéreo cancela al aterrizar.
 - **Veneno:** DoT 2 dmg/0.6 s; se cura con poción.
 - **Petrificado** (mirada de gorgona): 1 s sin control, aparece gris con grietas; vulnerable.
 - Muerte: animación de caída, pantalla «HAS CAÍDO» con estadísticas.
@@ -96,6 +100,29 @@ Permite cancelar la recover de un ataque.
 ### 4.5 Curación
 - Poción (drop ~10-22 %): +30 vida y desintoxica.
 - Stat **Regeneración**: 0.6 vida/s por nivel.
+
+### 4.6 Clases jugables (AD&D 2ª edición)
+En la pantalla de título se elige clase con **← →** o **1-7**; cada una tiene su arma,
+tabla de ataques propia (`CLASSES[i].atk` sobre `ATTACKS`), paleta y dibujo.
+Los proyectiles aliados viven en `G.proj` con `friendly:1` y colisionan con enemigos
+(`damageEnemy` completo: combo, hitstop, sonido). Apuntado asistido al enemigo más
+cercano del cono frontal (`aimTarget`).
+
+| Clase | Vida | Vel | Arma | Débil (combo) | Fuerte | Pasivo |
+|---|---|---|---|---|---|---|
+| **Caballero** | 100 | ×1.00 | espada | combo ×3 (8/9/16) | golpe fuerte 26 | — |
+| **Paladín** | 130 | ×0.95 | espada sagrada | combo ×3 (9/10/18) | **Strike divino**: melee 24 + nova dorada área 14 | regen 0.3/s |
+| **Pícaro** | 80 | ×1.22 | dagas | combo veloz ×3 (6/7/13) | **cuchilla lanzada** 14 | — |
+| **Mago** | 70 | ×1.00 | bastón | **misil mágico** teledirigido 7/7/9 | **bola de fuego** (arco + explosión área 26) | — |
+| **Clérigo** | 110 | ×0.95 | maza | combo ×3 (10/11/20) | **Palabra sagrada**: +30 vida, desintoxica, onda 10 | regen 0.25/s |
+| **Druida** | 95 | ×1.00 | bastón | combo ×3 (8/9/15) | **Espinos**: área 115, daño 14 + ralentiza 1.6 s | regen 0.5/s |
+| **Explorador** | 85 | ×1.12 | arco élfico | **flecha veloz** 7/7/9 | **triple disparo** (3 flechas 8) | — |
+
+Notas de diseño:
+- Las clases a distancia (`melee:0`) no hacen hitbox melee; disparan al final del windup
+  (`CLASS_FIRE`), con animación propia (arco se encilla, orbe del mago carga).
+- El parry es universal; la visual cambia: escudo (cuerpo a cuerpo) o anillo mágico (distancia).
+- El daño de las armas escala con **Filo** (`st.dmg`) igual que las habilidades.
 
 ---
 
@@ -149,6 +176,13 @@ nivel actual → siguiente. Selección con `1/2/3` o clic.
 | aura | Aura sagrada | Daño 3+2·nv cada 0.5 s en radio 60+12·nv | continuo |
 | arrow | Flecha astral | Dispara al más cercano (8+4·nv); nv3 doble cadencia | 1.6→0.6 s |
 
+**FX adherentes:** todo fx anclado al jugador lleva `follow:1` (+ `oy` = offset vertical):
+aura sagrada, aliento de hielo (el cono además voltea con el facing), nova de fuego, strike
+divino del paladín y espinas del druida. Su posición se recalcula cada frame respecto al
+jugador, así que no se quedan clavados en el punto de lanzamiento si este se mueve.
+Excepción deliberada: los fx de impacto en el mundo (explosión de la bola de fuego, rayo)
+permanecen donde ocurrió el golpe.
+
 ---
 
 ## 6. Bestiario
@@ -165,6 +199,7 @@ nivel actual → siguiente. Selección con `1/2/3` o clic.
 | **Gorgona** | 40 | 10 | Mantiene distancia; 2 serpientes teledirigidas; **mirada**: cono que petrifica 1 s | 3 |
 | **Esqueleto** | 26 | 12 | Brota del suelo; lenta; mandoble telegrafiado 0.5 s | 3-4 |
 | **Dragón** (mini) | 320 | 18 cono fuego | Vuela z≈64; aliento cónico telegrafiado 0.7 s; cola cuerpo a cuerpo (pareable) | 4 (x≈8100) |
+| **Death Knight** (mini) | 230 | 12-16 | Caballero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | 3 (x≈6600) |
 
 Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer.
 
@@ -197,7 +232,7 @@ Al morir: slow-mo, ráfaga de partículas, otros enemigos mueren en cadena, pant
 | 2150 | **Mini: Araña madre** + arañas |
 | 2750-4150 | Demonios, lobos, fantasmas |
 | 4900 | **Mini: Lobo Alfa** + lobo |
-| 5350-7350 | Esqueletos (rise), fantasmas, gorgonas, lobos |
+| 5350-7350 | Esqueletos (rise), fantasmas, gorgonas, lobos; **6600: mini Death Knight** + esqueletos |
 | 7800-8350 | Orcos, demonios, **Mini: Dragón**, lobos, fantasmas |
 | 8700 | Arena del Necromante (camLock 8500→fin) |
 
@@ -282,3 +317,15 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
 - **v0.2** — Fantasma, hombre lobo (+enfurecer), orco, gorgona (+mirada/petrificar), dragón (mini),
   Lobo Alfa (mini + aullido), barras de mini-jefe; sistema gemas/EXP/niveles con cartas de mejora
   (7 stats + 6 habilidades automáticas); imán, regeneración, ralentizado, veneno/petrificar en HUD.
+- **v0.3** — **Death Knight** subjefe (guardia que paraphea al jugador, combo, salto-onda, embestida,
+  invocación); fix del salto (gravedad común a todos los estados); fix latente: el stagger por parry
+  devolvía al estado `'walk'` a lobos/dragón/Death Knight (inexistentes) → mapa de estado por tipo.
+- **v0.4** — **7 clases jugables** (Caballero, Paladín, Pícaro, Mago, Clérigo, Druida, Explorador) con
+  selección en el título, armas/ataques/proyectiles y dibujo propios; sistema de proyectiles aliados
+  (`friendly`) con apuntado asistido; HUD y pantallas de fin muestran la clase.
+- **v0.4.1** — Fix de estado inicial de enemigos (`SPAWN_STATE`): lobos, lobo alfa y demonios nacían
+  en `'walk'`, estado que su IA no reconoce → se quedaban parados sin atacar; ahora nacen en
+  `stalk`/`hover`/`fly`. Los fx de anillo del jugador (nova de fuego, strike divino, espinas)
+  **siguen al jugador** (`follow`+`oy`), igual que aura/hielo; las partículas del aliento del
+  dragón nacen en su **boca** (anclaje en el aire `e.y-e.z-40`) y caen en arco hacia el cono.
+  Fix de profundidad de proyectiles (y = carril, z = altura).
