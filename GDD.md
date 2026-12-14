@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.2 (build v0.4.4)
+> Game Design Document · versión 1.3 (build v0.5)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -32,7 +32,7 @@ te da el poder (o la habilidad) que tú elijas.
 | Resolución interna | 960×540, escalada con letterbox al window |
 | Frame loop | `requestAnimationFrame`, delta time clampado a 33 ms |
 | Time scale | `timeScale` global: slow-mo (parry/muerte) 0.35×, hitstop 0× |
-| Mundo | Level width 10 000 px; banda de suelo (belt) `y ∈ [345, 505]`; horizonte y=300 |
+| Mundo | Level width 12 000 px; banda de suelo (belt) `y ∈ [345, 505]`; horizonte y=300 |
 | Cámara | Sigue al jugador con lookahead según facing; clamp al level; `camLock` en arena del jefe |
 | Arte | 100 % procedural (shapes/gradientes en canvas), paleta por zona con blend en fronteras |
 | Audio | WebAudio procedural: SFX por síntesis + música secuenciada (loop ambiental / modo jefe) |
@@ -101,6 +101,12 @@ Permite cancelar la recover de un ataque.
 ### 4.5 Curación
 - Poción (drop 10 % de cualquier enemigo; garantizada al morir la Araña madre): +30 vida y desintoxica.
 - Stat **Regeneración**: 0.6 vida/s por nivel.
+- **Palabra sagrada (Clérigo)**: el golpe fuerte es una **invocación de 1 s** (canal fijo e
+  inmóvil; se interrumpe si te dañan) → +30 vida, desintoxica y onda sagrada (10 dmg, área 95).
+  Al lanzarse aplica **cooldown 5 s**; durante el cooldown pulsar fuerte solo muestra un aviso
+  (no se consume la animación). El HUD muestra un **indicador circular de cooldown** (anillo de
+  progreso + segundos restantes, etiqueta «CURA» cuando está lista) junto al icono de PARRY,
+  solo para el Clérigo. Durante la invocación, un anillo dorado crece alrededor del clérigo.
 
 ### 4.6 Clases jugables (AD&D 2ª edición)
 En la pantalla de título se elige clase con **← →** o **1-7**; cada una tiene su arma,
@@ -115,7 +121,7 @@ cercano del cono frontal (`aimTarget`).
 | **Paladín** | 130 | ×0.95 | espada sagrada | combo ×3 (9/10/18) | **Strike divino**: melee 24 + nova dorada área 14 | regen 0.3/s |
 | **Pícaro** | 80 | ×1.22 | dagas | combo veloz ×3 (6/7/13) | **cuchilla lanzada** 14 | — |
 | **Mago** | 70 | ×1.00 | bastón | **misil mágico** teledirigido 7/7/9 | **bola de fuego** (arco + explosión área 26) | — |
-| **Clérigo** | 110 | ×0.95 | maza | combo ×3 (10/11/20) | **Palabra sagrada**: +30 vida, desintoxica, onda 10 | regen 0.25/s |
+| **Clérigo** | 110 | ×0.95 | maza | combo ×3 (10/11/20) | **Palabra sagrada**: invocación 1 s + cd 5 s; +30 vida, desintoxica, onda 10 | regen 0.25/s |
 | **Druida** | 95 | ×1.00 | bastón | combo ×3 (8/9/15) | **Espinos**: área 115, daño 14 + ralentiza 1.6 s | regen 0.5/s |
 | **Explorador** | 85 | ×1.12 | arco élfico | **flecha veloz** 7/7/9 | **triple disparo** (3 flechas 8) | — |
 
@@ -129,14 +135,26 @@ Notas de diseño:
 
 ## 5. Progresión: gemas, niveles y mejoras (estilo Vampire Survivors)
 
-### 5.1 Gemas de EXP
-- Cada enemigo muerto suelta gema según tabla (valor y probabilidad).
-- Mini-jefes sueltan ráfagas de gemas (dragón 6×2, lobo alfa 4×3, araña madre 3×2);
-  el Death Knight, en cambio, 1 gema segura (ver tabla).
+### 5.1 Gemas de EXP: colores (tiers)
+
+Cada gema suelta tira un **color/tier** al nacer; los tiers altos dan mucha más XP y son cada vez
+más raros (los pesos suman 100):
+
+| Tier | Color | XP base | Drop rate |
+|---|---|---|---|
+| 1 | gris | 1 | 50 % |
+| 2 | azul | 3 | 25 % |
+| 3 | verde | 8 | 14 % |
+| 4 | rojo | 20 | 8 % |
+| 5 | violeta | 50 | 3 % |
+
+- **XP real = XP del tier × multiplicador del enemigo** (tabla siguiente). Cada gema de una ráfaga
+  tira su propio tier de forma independiente.
+- Tamaño, brillo y tono del sonido de recogida escalan con el tier.
 - Radio de imán base **70 px** (+55/nivel de Imán); las gemas son atraídas y volan al jugador.
 - Caducidad 22 s (parpadean antes de desaparecer).
 
-| Enemigo | Valor gema | Prob. drop |
+| Enemigo | Multiplicador | Prob. drop |
 |---|---|---|
 | Araña / esqueleto / fantasma | 1 | 50 % |
 | Demonio | 2 | 60 % |
@@ -144,6 +162,17 @@ Notas de diseño:
 | Orco | 2 | 70 % |
 | Gorgona | 3 | 70 % |
 | Death Knight (mini) | 3 | 100 % |
+
+Ráfagas de mini-jefes: dragón 6 gemas (×2), lobo alfa 4 (×3), araña madre 3 (×2); el Death Knight
+suelta 1 gema segura (×3).
+
+### 5.1b Cofres de jefe
+
+- **Todo jefe suelta un cofre** al morir: los 4 mini-jefes (Araña madre, Lobo Alfa, Death Knight,
+  Dragón) y el Necromante (durante la pausa de victoria, aún se puede recoger).
+- Al recogerlo (pasando por encima): otorga `xpNivel(nivel actual)` de XP → **subes exactamente un
+  nivel entero**; el XP sobrante de la barra pasa al siguiente nivel.
+- Juice propio: arpegio dorado ascendente, partículas y texto «¡COFRE! +N XP».
 
 ### 5.2 Curva de nivel
 `xpNivel(l) = 5 + (l−1)×4`  →  Nv2: 5 · Nv3: 9 · Nv4: 13 · Nv5: 17 …
@@ -206,6 +235,7 @@ permanecen donde ocurrió el golpe.
 
 Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer. Los refuerzos del
 Lobo Alfa (aullar) y del Death Knight («¡Levántate!») solo se invocan si hay <10 enemigos vivos.
+**Todos los mini-jefes sueltan un cofre al morir** (§5.1b).
 
 ---
 
@@ -224,33 +254,43 @@ Arena al final del level (`camLock`), intro con banner y rugido. **640 HP, 3 fas
 | Teletransporte | 6 (f3) | Desaparece y reaparece junto al jugador |
 
 Fases: 1 verde · 2 púrpura (más rápido, desbloquea nubes) · 3 rojo (enrage, teleports).
-Al morir: slow-mo, ráfaga de partículas, otros enemigos mueren en cadena, pantalla VICTORIA.
+Al morir: slow-mo, ráfaga de partículas, otros enemigos mueren en cadena, suelta un **cofre**
+(§5.1b) y pantalla VICTORIA.
 
 ---
 
 ## 8. Estructura del camino (triggers de oleadas)
 
+El spawn de oleadas es ~20 % más frecuente que en v0.4 (oleadas intercaladas entre los triggers
+originales) y el camino se alargó a 12 000 px para que entre el Dragón y el Necromante haya
+~2 500 px (~2,5 pantallas) de combate contra enemigos comunes.
+
 | x | Contenido |
 |---|---|
-| 380-1700 | Arañas (ensamblaje de controles implícito) |
-| 2150 | **Mini: Araña madre** + arañas |
+| 380-1700 | Arañas (ensamblaje de controles implícito); **1050: oleada extra de arañas** |
+| 2150 | **Mini: Araña madre** + arañas; **2450: demonio suelto** |
 | 2750-4150 | Demonios, lobos, fantasmas |
+| 4520 | Fantasmas (intercalado nuevo) |
 | 4900 | **Mini: Lobo Alfa** + lobo |
-| 5350-7350 | Esqueletos (rise), fantasmas, gorgonas, lobos; **6600: mini Death Knight** + esqueletos |
-| 7800-8350 | Orcos, demonios, **Mini: Dragón**, lobos, fantasmas |
-| 8700 | Arena del Necromante (camLock 8500→fin) |
+| 5350-6350 | Esqueletos (rise), fantasmas, gorgonas, lobos; **6100: esqueletos extra** |
+| 6600 | **Mini: Death Knight** + esqueletos |
+| 6950-7350 | Gorgonas, lobos, esqueletos |
+| 7800-8350 | Orcos, demonios, **Mini: Dragón** (8100), lobos, fantasmas |
+| 8750-10350 | **Tramo extendido**: demonios, orcos, fantasmas, lobos y esqueletos (5 oleadas nuevas) |
+| 10600 | Arena del Necromante (camLock 10400→fin; el jefe aparece en x≈11300) |
 
 Zonas (paleta, decoración y nombre con banner): **El Bosque Susurrante** (0-2600) ·
 **El Páramo Quemado** (2600-5200) · **El Cementerio Viejo** (5200-7600) ·
-**La Ciudadela Negra** (7600-10000). Blend de paletas de ±300 px en cada frontera.
+**La Ciudadela Negra** (7600-12000). Blend de paletas de ±300 px en cada frontera.
 
 ---
 
 ## 9. Audio (procedural, WebAudio)
 
 - **SFX:** swing (noise bandpass), hit/heavy (square drop + noise), parry (triángulos metálicos 1.5/2.2 kHz),
-  hurt (saw descendente), muerte, shoot, veneno (sine grave), pickup, jump/dash/land (whooshes),
-  rugido (saws graves + noise), summon, fase, jingles win/lose.
+  hurt (saw descendente), muerte, shoot, veneno (sine grave), pickup, **cofre (arpegio cuadrado
+  ascendente 523→1047 Hz)**, jump/dash/land (whooshes), rugido (saws graves + noise), summon, fase,
+  jingles win/lose. El sonido de gema sube de tono según el tier (§5.1).
 - **Música:** secuenciador de 32 pasos a 120 bpm (loop menor oscuro: bajo triangle + arpegio square + kick);
   **modo jefe** 152 bpm con batería completa. Mute con `M` (master gain 0).
 - El audio solo se inicializa tras el primer **keydown** (política de autoplay): el clic en
@@ -260,8 +300,10 @@ Zonas (paleta, decoración y nombre con banner): **El Bosque Susurrante** (0-260
 
 ## 10. HUD y pantallas
 
-- **HUD:** barra HP + texto, barra XP cian + «Nv n», icono de parry con cooldown, aviso de veneno,
-  aviso de contragolpe, combo «×n», bajas + tiempo, barra de mini-jefe (naranja) y barra de jefe (fase).
+- **HUD:** barra HP + texto, barra XP cian + «Nv n», icono de parry con cooldown, **icono CURA con
+  cooldown (solo Clérigo: anillo de progreso + segundos restantes; «CURA» parpadea cuando está
+  lista)**, aviso de veneno, aviso de contragolpe, combo «×n», bajas + tiempo, barra de mini-jefe
+  (naranja) y barra de jefe (fase).
 - **Banner** de zona/jefe con fade; tutorial de controles los primeros segundos.
 - **Pantallas:** título (caballero en idle + castillo), pausa (controles), nivel-up (3 cartas),
   derrota («HAS CAÍDO» + stats), victoria (stats + tiempo).
@@ -298,7 +340,11 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
 - Fuerte: 26 dmg/0.74 s ≈ 35 dps pero con control de masas.
 - Araña muere en 3 golpes básicos; orco en ~9; dragón en ~35 (o habilidades acumuladas).
 - Necromante 640 HP ≈ 45-70 s de fight con parries y habilidades.
-- Curva de niveles pensada para llegar a la arena con ~Nv 5-7 si limpias oleadas.
+- Curva de niveles: con los tiers de gema (§5.1) y los 4+ cofres de mini-jefes (§5.1b, +1 nivel
+  cada uno), la progresión es más rápida que en v0.4; llegar a la arena ronda Nv 7-10 si limpias
+  oleadas y recoges los cofres.
+- Palabra sagrada del Clérigo: antes curaba sin coste (spammable con el fuerte); ahora 1 s de
+  canal + 5 s de cd → máximo ~1 cura/6 s frente a la regeneración base 0.25/s.
 
 ---
 
@@ -345,3 +391,12 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   perder el foco (§2); los bolts de la ráfaga del jefe aplican veneno 1.5 s (§7); tope de <10
   enemigos vivos para los refuerzos de Lobo Alfa / Death Knight (§6); el audio se inicializa en el
   primer `keydown` (§9).
+- **v0.5** — Balance y contenido: (1) **spawn ~20 % más frecuente** (oleadas intercaladas en
+  1050/2450/4520/6100) y **camino alargado a 12 000 px**: tramo extendido con 5 oleadas de
+  enemigos comunes (8750-10350) entre el Dragón y la arena del Necromante (10600, camLock 10400).
+  (2) **Clérigo nerfeada**: Palabra sagrada = invocación de 1 s + cooldown 5 s, con indicador
+  circular de cooldown en el HUD y anillo dorado de canalización (§4.5). (3) **Cofres de jefe**:
+  todo mini-jefe y el Necromante sueltan un cofre que otorga un nivel entero de XP
+  (`xpNivel(nivel actual)`) (§5.1b). (4) **Gemas por colores**: 5 tiers
+  gris/azul/verde/rojo/violeta (XP 1/3/8/20/50 × multiplicador del enemigo; drop rates
+  50/25/14/8/3 %), con color, tamaño y sonido por tier (§5.1).
