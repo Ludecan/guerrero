@@ -13,3 +13,6 @@ desktop.ini
 
 # Node
 node_modules/
+
+# Versiones experimentales
+claude/

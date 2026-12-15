@@ -8,7 +8,7 @@
 
 ## 1. Pitch
 
-Eres un caballero occidental. En el horizonte, un castillo negro: ahí reside el necromante que
+Eres un guerrero occidental. En el horizonte, un castillo negro: ahí reside el necromante que
 invoca esqueletos y siembra nubes de muerte y veneno sobre la tierra. Para llegar a él cruzarás
 bosques susurrantes, páramos quemados, cementerios viejos y la ciudadela negra, peatando contra
 arañas, demonios, hombres lobo, orcos, fantasmas y criaturas mitológicas.
@@ -117,7 +117,7 @@ cercano del cono frontal (`aimTarget`).
 
 | Clase | Vida | Vel | Arma | Débil (combo) | Fuerte | Pasivo |
 |---|---|---|---|---|---|---|
-| **Caballero** | 100 | ×1.00 | espada | combo ×3 (8/9/16) | golpe fuerte 26 | — |
+| **Guerrero** | 100 | ×1.00 | espada | combo ×3 (8/9/16) | golpe fuerte 26 | — |
 | **Paladín** | 130 | ×0.95 | espada sagrada | combo ×3 (9/10/18) | **Strike divino**: melee 24 + nova dorada área 14 | regen 0.3/s |
 | **Pícaro** | 80 | ×1.22 | dagas | combo veloz ×3 (6/7/13) | **cuchilla lanzada** 14 | — |
 | **Mago** | 70 | ×1.00 | bastón | **misil mágico** teledirigido 7/7/9 | **bola de fuego** (arco + explosión área 26) | — |
@@ -231,7 +231,7 @@ permanecen donde ocurrió el golpe.
 | **Gorgona** | 40 | 10 | Mantiene distancia; 2 serpientes teledirigidas; **mirada**: cono que petrifica 1 s | 3 |
 | **Esqueleto** | 26 | 12 | Brota del suelo; lenta; mandoble telegrafiado 0.5 s | 3-4 |
 | **Dragón** (mini) | 320 | 18 cono fuego | Vuela z≈64; aliento cónico telegrafiado 0.7 s; cola cuerpo a cuerpo (pareable) | 4 (x≈8100) |
-| **Death Knight** (mini) | 230 | 12-14 | Caballero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | 3 (x≈6600) |
+| **Death Knight** (mini) | 230 | 12-14 | Guerrero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | 3 (x≈6600) |
 
 Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer. Los refuerzos del
 Lobo Alfa (aullar) y del Death Knight («¡Levántate!») solo se invocan si hay <10 enemigos vivos.
@@ -305,7 +305,7 @@ Zonas (paleta, decoración y nombre con banner): **El Bosque Susurrante** (0-260
   lista)**, aviso de veneno, aviso de contragolpe, combo «×n», bajas + tiempo, barra de mini-jefe
   (naranja) y barra de jefe (fase).
 - **Banner** de zona/jefe con fade; tutorial de controles los primeros segundos.
-- **Pantallas:** título (caballero en idle + castillo), pausa (controles), nivel-up (3 cartas),
+- **Pantallas:** título (guerrero en idle + castillo), pausa (controles), nivel-up (3 cartas),
   derrota («HAS CAÍDO» + stats), victoria (stats + tiempo).
 - **Juice global:** viñeta, flash rojo al daño, tinte verde con veneno, shake escalado, hitstop,
   slow-mo, números de daño flotantes, partículas por evento.
@@ -370,7 +370,7 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
 - **v0.3** — **Death Knight** subjefe (guardia que paraphea al jugador, combo, salto-onda, embestida,
   invocación); fix del salto (gravedad común a todos los estados); fix latente: el stagger por parry
   devolvía al estado `'walk'` a lobos/dragón/Death Knight (inexistentes) → mapa de estado por tipo.
-- **v0.4** — **7 clases jugables** (Caballero, Paladín, Pícaro, Mago, Clérigo, Druida, Explorador) con
+- **v0.4** — **7 clases jugables** (Guerrero, Paladín, Pícaro, Mago, Clérigo, Druida, Explorador) con
   selección en el título, armas/ataques/proyectiles y dibujo propios; sistema de proyectiles aliados
   (`friendly`) con apuntado asistido; HUD y pantallas de fin muestran la clase.
 - **v0.4.1** — Fix de estado inicial de enemigos (`SPAWN_STATE`): lobos, lobo alfa y demonios nacían

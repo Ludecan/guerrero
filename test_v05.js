@@ -71,7 +71,7 @@ pressed.atkH=true;updatePlayer(.016);delete pressed.atkH;
 ok(P.state==='attack','vuelve a poder invocar');
 /* pánico: otras clases no tienen cd */
 G.clsIdx=0;resetGame();pressed.atkH=true;updatePlayer(.016);delete pressed.atkH;
-ok(G.p.state==='attack'&&G.p.healCd===0,'caballero fuerte sin cooldown');
+ok(G.p.state==='attack'&&G.p.healCd===0,'guerrero fuerte sin cooldown');
 
 console.log('== Gemas por tiers ==');
 resetGame();
