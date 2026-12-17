@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.3 (build v0.5)
+> Game Design Document · versión 1.7 (build v0.9)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -9,9 +9,11 @@
 ## 1. Pitch
 
 Eres un guerrero occidental. En el horizonte, un castillo negro: ahí reside el necromante que
-invoca esqueletos y siembra nubes de muerte y veneno sobre la tierra. Para llegar a él cruzarás
-bosques susurrantes, páramos quemados, cementerios viejos y la ciudadela negra, peatando contra
-arañas, demonios, hombres lobo, orcos, fantasmas y criaturas mitológicas.
+invoca esqueletos y siembra nubes de muerte y veneno sobre la tierra. Partiendo de una **pradera
+verde** bañada de sol, cruzarás **diez zonas** donde la luz se apaga etapa a etapa: bosques que
+susurran y enloquecen hasta **morir de pie**, páramos quemados, pantanos sombríos, cementerios
+viejos, una aldea muerta, la gran muralla y por fin la ciudadela negra, peatando contra arañas,
+demonios, hombres lobo, orcos, fantasmas y criaturas mitológicas.
 
 **Fantasía del jugador:** poder de combate preciso y legible (parry + combos) que crece con una
 progression aditiva tipo Survivor: cada baja suelta gemas, cada gema te sube de nivel y cada nivel
@@ -32,9 +34,9 @@ te da el poder (o la habilidad) que tú elijas.
 | Resolución interna | 960×540, escalada con letterbox al window |
 | Frame loop | `requestAnimationFrame`, delta time clampado a 33 ms |
 | Time scale | `timeScale` global: slow-mo (parry/muerte) 0.35×, hitstop 0× |
-| Mundo | Level width 12 000 px; banda de suelo (belt) `y ∈ [345, 505]`; horizonte y=300 |
+| Mundo | Level width 25 000 px; banda de suelo (belt) `y ∈ [345, 505]`; horizonte y=300 |
 | Cámara | Sigue al jugador con lookahead según facing; clamp al level; `camLock` en arena del jefe |
-| Arte | 100 % procedural (shapes/gradientes en canvas), paleta por zona con blend en fronteras |
+| Arte | 100 % procedural (shapes/gradientes en canvas), paleta por zona con blend en fronteras; ciclo de luz por zona (`dark`/`mist`): sol↔luna, estrellas, nubes y niebla según la oscuridad |
 | Audio | WebAudio procedural: SFX por síntesis + música secuenciada (loop ambiental / modo jefe) |
 | Persistencia | Ninguna (sesión única); reinicio con `R` |
 | Entrada | Teclado (WASD/flechas + Z X ESPACIO SHIFT V) y clic en tarjetas de nivel |
@@ -72,6 +74,15 @@ Tres pasos encadenables (buffer de input dentro de la animación):
 | a3 (remate) | 0.11 s | 0.12 s | 0.30 s | 16 | 330 (lanza) |
 
 - **Golpe fuerte:** windup 0.22 / active 0.12 / recover 0.40, daño 26, knockback 430.
+- **Feel beat-em-up (v0.9, estilo Double Dragon Neon / The Takeover / Absolum):**
+  - El **remate del combo (a3) aturde** al enemigo (stagger 1.1 s, +50 % de daño recibido).
+  - El **golpe fuerte dentro de la ventana de combo (2.2 s tras un golpe) es un REMATE**:
+    daño ×1.35, knockback ×1.9, stagger 1.4 s, texto «¡REMATE!» y sacudida extra. El jefe
+    nunca es aturdido por combo.
+  - **Feedback de impacto:** todo golpe deja postura de recula en el enemigo (`hitT` 0.16 s:
+    se inclina y retrocede según la dirección del golpe); con knockback fuerte el sprite
+    se inclina con la velocidad; el stagger se ve encorvado y tambaleándose. Sonido propio
+    (S.hit / S.heavy + golpe grave al aturdir).
 - **Ataque aéreo:** daño 10, se cancela al aterrizar.
 - Todas las duraciones escalan con la stat **Agilidad** (`aspd`).
 - El daño físico escala con **Filo** (`dmg`); el multiplicador también aplica a habilidades.
@@ -86,7 +97,7 @@ Permite cancelar la recover de un ataque.
   - **Slow-mo 0.45 s a 0.35×**, hitstop 0.09 s, chispa metálica, texto «¡PARRY!».
   - El atacante queda **stagger** 1.5 s (el jefe 2 s) y recibe +50 % de daño.
   - El jugador entra en **contragolpe** 1.4 s: daño ×2 (aura dorada).
-- Los proyectiles (fire, bolt, snake) se desvían; cuenta como parry.
+- Los proyectiles (fire, bolt, snake, rock, gbolt) se desvían; cuenta como parry.
 - No detiene: contacto de fantasmas, conos de dragón/gorgona, nubes AoE.
 
 ### 4.4 Estados y daño del jugador
@@ -95,6 +106,9 @@ Permite cancelar la recover de un ataque.
   estados (bug histórico: solo corría en `attack`/`hurt`, causing saltos fantasma); aterrizaje
   con polvo + sonido; ataque aéreo cancela al aterrizar.
 - **Veneno:** DoT 2 dmg/0.6 s; se cura con poción.
+- **Quemadura** (golpe del Golem de brasas): DoT 1 dmg/0.5 s, 2.5 s; la poción la cura.
+- **Marcado** (burst del Portador de la lámpara): recibes **+30 % de daño** 3.5 s (aviso rojo en HUD).
+- **Agarrado / root** (Mano del pantano): 0.8 s sin mover, saltar ni esquivar.
 - **Petrificado** (mirada de gorgona): 1 s sin control, aparece gris con grietas; vulnerable.
 - Muerte: animación de caída, pantalla «HAS CAÍDO» con estadísticas.
 
@@ -156,10 +170,9 @@ más raros (los pesos suman 100):
 
 | Enemigo | Multiplicador | Prob. drop |
 |---|---|---|
-| Araña / esqueleto / fantasma | 1 | 50 % |
-| Demonio | 2 | 60 % |
-| Lobo | 2 | 60 % |
-| Orco | 2 | 70 % |
+| Araña / esqueleto / fantasma / esporador | 1 | 50 % |
+| Demonio / lobo / jabalí / dríade / puma / mano del pantano / wight / farol | 2 | 60 % |
+| Orco / golem / catapulta / gárgola | 2-3 | 70 % |
 | Gorgona | 3 | 70 % |
 | Death Knight (mini) | 3 | 100 % |
 
@@ -221,17 +234,27 @@ permanecen donde ocurrió el golpe.
 
 | Enemigo | HP | Daño | Comportamiento | Zona |
 |---|---|---|---|---|
-| **Araña** | 20 | 8 + veneno 1.8 s | Rápida, zigzag, mordisco telegrafiado; enjambres | 1 |
-| **Araña madre** (mini) | 95 | 12 + veneno 3 s | Idem escala 1.7×; barra de mini-jefe | 1 (x≈2150) |
-| **Demonio** | 34 | 12 | Vuela (z≈26), mantiene distancia 220, fireball telegrafiado, picado ocasional | 1-4 |
-| **Fantasma** | 18 | 8 contacto | Flota y atraviesa a otros (no separación); lento, inexorable | 2-4 |
-| **Hombre lobo** | 30 | 12 | Orbita a ~170 px, embestida (windup 0.35 s); **enfurece <40 %** (vel ×1.35, cd menor) | 2-4 |
-| **Lobo Alfa** (mini) | 170 | 14 | Idem escala 1.4×; **al aullar a <50 %** invoca 2 lobos | 2 (x≈4900) |
-| **Orco** | 70 | 16 | Tanque lento; mazo con windup 0.5 s; resistencia knockback 35 % | 4 |
-| **Gorgona** | 40 | 10 | Mantiene distancia; 2 serpientes teledirigidas; **mirada**: cono que petrifica 1 s | 3 |
-| **Esqueleto** | 26 | 12 | Brota del suelo; lenta; mandoble telegrafiado 0.5 s | 3-4 |
-| **Dragón** (mini) | 320 | 18 cono fuego | Vuela z≈64; aliento cónico telegrafiado 0.7 s; cola cuerpo a cuerpo (pareable) | 4 (x≈8100) |
-| **Death Knight** (mini) | 230 | 12-14 | Guerrero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | 3 (x≈6600) |
+| **Araña** | 20 | 8 + veneno 1.8 s | Rápida, zigzag, mordisco telegrafiado; enjambres | pradera-bosque |
+| **Jabalí desbocado** | 26 | 10 | Anda despacio; si te ve en su carril **embiste** (aranca 0.45 s con polvo, 480 px/s, **pareable**); tras embestir queda **agotado** 1.2 s | pradera (1250, 2600) |
+| **Dríade** | 30 | 4 | **Sanadora**: huye de ti y **cura a aliados a <90 px** (4 PV/s, motas verdes); prioridad de fuego | bosque susurrante (3100, 4000) |
+| **Araña madre** (mini) | 95 | 12 + veneno 3 s | Idem escala 1.7×; barra de mini-jefe | bosque susurrante (x≈4500) |
+| **Puma de las sombras** | 32 | 16 | **Sigilo** (alpha 0.12): acecha y **salta al acecho** (agachón visible 0.5 s); tras el salto queda **expuesto** 2.5 s | bosque profundo (6200, 7100) |
+| **Esporador** | 24 | 8 + veneno 1 s | Hongo lento; **al morir suelta una nube de veneno** (radio 62, 5 s, deriva) | bosque moribundo (8150, 9800) |
+| **Demonio** | 34 | 12 | Vuela (z≈26), mantiene distancia 220, fireball telegrafiado, picado ocasional | bosque-aldea |
+| **Fantasma** | 18 | 8 contacto | Flota y atraviesa a otros (no separación); lento, inexorable | bosque profundo-ciudadela |
+| **Hombre lobo** | 30 | 12 | Orbita a ~170 px, embestida (windup 0.35 s); **enfurece <40 %** (vel ×1.35, cd menor) | bosque profundo-muralla |
+| **Lobo Alfa** (mini) | 170 | 14 | Idem escala 1.4×; **al aullar a <50 %** invoca 2 lobos | bosque moribundo (x≈10200) |
+| **Golem de brasas** | 65 | 14 | Tanque lento de grietas incandescentes; su golpe aplica **quemadura** (2/s, 2.5 s) | páramo quemado (11700, 12700) |
+| **Orco** | 70 | 16 | **Orco-gorila** enorme y jorobado, brazos larguísimos y puños (sin arma): levanta los brazos (windup 0.5 s) y barridos; resistencia knockback 35 % | pantano-ciudadela |
+| **Mano del pantano** | 34 | 10 | Escondida en el fango (apenas visible); al acercarte **arrebata**: root 0.8 s; tras agarrar se **retira** vulnerable | pantano sombrío (14900, 15800) |
+| **Gorgona** | 40 | 10 | Mantiene distancia; 2 serpientes teledirigidas; **mirada**: cono que petrifica 1 s | páramo quemado |
+| **Wight** | 42 | 12 | Cadáver en harapos; **robo de vida**: se cura el 60 % de lo que daña (rayo verde visible) | cementerio viejo (16250-17800) |
+| **Esqueleto** | 26 | 12 | Brota del suelo; lenta; mandoble telegrafiado 0.5 s | páramo quemado |
+| **Portador de la lámpara** | 38 | 9 | Mantiene distancia con su farol; el burst lo **marca**: recibes +30 % de daño 3.5 s | aldea muerta (18650, 19050) |
+| **Catapulta muerta** | 55 | 12 (AoE 60) | **Artillería estática**: rocas en arco a un círculo rojo (telegraph 0.8 s); la roca es **pareable** en vuelo | gran muralla (20300, 21150) |
+| **Dragón** (mini) | 320 | 18 cono fuego | **Grande y puntiagudo** (cuernos, púas de lomo y cola, dientes, alas con dedos); vuela z≈64; aliento cónico telegrafiado 0.7 s; cola cuerpo a cuerpo (pareable) | cementerio (x≈16875) |
+| **Gárgola** | 48 | 10 ×3 | **Estatua emboscada**: parece una ruina más; al acercarte enciende los ojos y **escupe 3 descargas** (pareables); tras eso queda **frágil** 2.5 s | ciudadela negra (21550) |
+| **Death Knight** (mini) | 230 | 12-14 | Guerrero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | pantano sombrío (x≈13750) |
 
 Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer. Los refuerzos del
 Lobo Alfa (aullar) y del Death Knight («¡Levántate!») solo se invocan si hay <10 enemigos vivos.
@@ -254,34 +277,67 @@ Arena al final del level (`camLock`), intro con banner y rugido. **640 HP, 3 fas
 | Teletransporte | 6 (f3) | Desaparece y reaparece junto al jugador |
 
 Fases: 1 verde · 2 púrpura (más rápido, desbloquea nubes) · 3 rojo (enrage, teleports).
-Al morir: slow-mo, ráfaga de partículas, otros enemigos mueren en cadena, suelta un **cofre**
-(§5.1b) y pantalla VICTORIA.
+**Muerte (v0.9):** secuencia de ~5.8 s antes de la pantalla de victoria — el necromante
+**tiembla cada vez más fuerte** (él y la cámara, 2.6 s) mientras chispas verdes y almas
+ascendentes lo atraviesan; estalla en una **nova verde** con 14 almas que escapan y,
+a lo lejos, **el castillo negro se derrumba** (se hunde e inclina, sueltan trozos y polvo,
+sus ventanas verdes se apagan). Los demás enemigos mueren en cadena y suelta un **cofre**
+(§5.1b) durante la secuencia.
 
 ---
 
 ## 8. Estructura del camino (triggers de oleadas)
 
-El spawn de oleadas es ~20 % más frecuente que en v0.4 (oleadas intercaladas entre los triggers
-originales) y el camino se alargó a 12 000 px para que entre el Dragón y el Necromante haya
-~2 500 px (~2,5 pantallas) de combate contra enemigos comunes.
+El camino mide **25 000 px** con **44 oleadas**, encounter cada ~400-750 px. Desde v0.8 cada zona
+estrena a su enemigo temático, integrados en las oleadas existentes (mismo cadencia, +25 enemigos
+por trayecto). Entre el Dragón (16875) y el Necromante (22100) hay ~5 200 px (~5,5 pantallas)
+de combate contra enemigos comunes.
 
 | x | Contenido |
 |---|---|
-| 380-1700 | Arañas (ensamblaje de controles implícito); **1050: oleada extra de arañas** |
-| 2150 | **Mini: Araña madre** + arañas; **2450: demonio suelto** |
-| 2750-4150 | Demonios, lobos, fantasmas |
-| 4520 | Fantasmas (intercalado nuevo) |
-| 4900 | **Mini: Lobo Alfa** + lobo |
-| 5350-6350 | Esqueletos (rise), fantasmas, gorgonas, lobos; **6100: esqueletos extra** |
-| 6600 | **Mini: Death Knight** + esqueletos |
-| 6950-7350 | Gorgonas, lobos, esqueletos |
-| 7800-8350 | Orcos, demonios, **Mini: Dragón** (8100), lobos, fantasmas |
-| 8750-10350 | **Tramo extendido**: demonios, orcos, fantasmas, lobos y esqueletos (5 oleadas nuevas) |
-| 10600 | Arena del Necromante (camLock 10400→fin; el jefe aparece en x≈11300) |
+| 800-2600 | Arañas (ensamblaje de controles implícito); **1250/2600: Jabalí desbocado** |
+| 3100-4000 | Arañas, lobos; **3100/4000: Dríade** (sanadora) |
+| 3550-5100 | Arañas, demonios; **4500: Mini Araña madre** + arañas |
+| 5750-7600 | Demonios, lobos, fantasmas; **6200/7100: Puma de las sombras** |
+| 8150-9800 | Esqueletos, lobos, fantasmas; **8150/9800: Esporador** (nube al morir) |
+| 10200 | **Mini: Lobo Alfa** + lobo; **10600: lobos extra** |
+| 11150-13250 | Esqueletos (rise), fantasmas, gorgonas, demonios; **11700/12700: Golem de brasas** |
+| 13750 | **Mini: Death Knight** + esqueletos |
+| 14500-15800 | Gorgonas, lobos, orcos; **14900/15800: Mano del pantano** |
+| 16250-17800 | **Wights**, orcos, **Mini: Dragón** (16875), fantasmas |
+| 18250-21550 | Demonios, orcos, fantasmas, lobos; **18650/19050: Portador de la lámpara**; **20300/21150: Catapulta muerta** |
+| 21550 | **Gárgolas ×2** + orco (última oleada antes de la arena) |
+| 22100 | Arena del Necromante (camLock 21700→fin; el jefe aparece en x≈23550) |
 
-Zonas (paleta, decoración y nombre con banner): **El Bosque Susurrante** (0-2600) ·
-**El Páramo Quemado** (2600-5200) · **El Cementerio Viejo** (5200-7600) ·
-**La Ciudadela Negra** (7600-12000). Blend de paletas de ±300 px en cada frontera.
+Zonas — **10 etapas hacia la oscuridad** (paleta, decoración, nombre y subtítulo narrativo con
+banner; blend de paletas de ±300 px en cada frontera):
+
+| # | Zona | x | Decoración |
+|---|---|---|---|
+| 1 | La Pradera Verde | 0-2400 | **camino de tierra amarillo** (ruedas de carreta + piedritas, se vuelve sendero de hierba al entrar al bosque), arbustos, flores, algún árbol |
+| 2 | El Bosque Susurrante | 2400-5200 | árboles |
+| 3 | El Bosque Profundo | 5200-8000 | árboles + arbustos |
+| 4 | El Bosque Moribundo | 8000-10750 | árboles marchitos (hojas que caen) + muertos |
+| 5 | El Páramo Quemado | 10750-13350 | árboles calcinados |
+| 6 | El Pantano Sombrío | 13350-15850 | juncos + muertos (niebla densa ×2.3) |
+| 7 | El Cementerio Viejo | 15850-18250 | lápidas |
+| 8 | La Aldea Muerta | 18250-20100 | cabañas rotas + ruinas |
+| 9 | La Gran Muralla | 20100-21550 | ruinas |
+| 10 | La Ciudadela Negra | 21550-25000 | ruinas (arena del jefe) |
+
+**Clima aleatorio (v0.9):** al entrar a una zona se sortssea un clima de la lista de la zona
+(duración 14-24 s, con fade de entrada/salida): **pétalos** (pradera), **hojas** (susurrante,
+profundo, moribundo), **ceniza + ascuas** (páramo), **tormenta** con lluvia, relámpagos y truenos
+(pantano, aldea, muralla), **luciérnagas** (profundo, pantano), **fasces** azul-verdos ascendiéndose
+(cementerio, aldea, ciudadela) y **ascuas flotantes** (páramo, muralla, ciudadela). Cada zona
+pesa sus propios climas; al caducar o cambiar de zona se limpia.
+
+**Ciclo de luz por zona:** cada zona define `dark` (0 = pleno día, 1 = noche total; crece
+monótonamente) y `mist` (densidad de niebla); `palAt` interpola ambos en las fronteras. El sol se
+pone y la luna sale (`nightT` derivado de `dark`), las estrellas solo brotan con oscuridad >0.45,
+las nubes diurnas se desvanecen hacia el páramo, la niebla del horizonte se tiñe y espesa según
+`mist`, y el pasto del primer plano toma el color `tuft` de cada zona. Los banners de zona esperan
+a que termine el banner de intro (3 s) antes de anunciarse.
 
 ---
 
@@ -302,8 +358,8 @@ Zonas (paleta, decoración y nombre con banner): **El Bosque Susurrante** (0-260
 
 - **HUD:** barra HP + texto, barra XP cian + «Nv n», icono de parry con cooldown, **icono CURA con
   cooldown (solo Clérigo: anillo de progreso + segundos restantes; «CURA» parpadea cuando está
-  lista)**, aviso de veneno, aviso de contragolpe, combo «×n», bajas + tiempo, barra de mini-jefe
-  (naranja) y barra de jefe (fase).
+  lista)**, avisos de veneno / **quemadura** / **marcado**, aviso de contragolpe, combo «×n»,
+  bajas + tiempo, barra de mini-jefe (naranja) y barra de jefe (fase).
 - **Banner** de zona/jefe con fade; tutorial de controles los primeros segundos.
 - **Pantallas:** título (guerrero en idle + castillo), pausa (controles), nivel-up (3 cartas),
   derrota («HAS CAÍDO» + stats), victoria (stats + tiempo).
@@ -326,7 +382,8 @@ Secciones en `index.html`, en orden:
 9. Proyectiles / nubes AoE / pickups / gemas / partículas / fx
 10. Sistema de EXP y mejoras (UPG, buildChoices, pickUpgrade, updateAbilities)
 11. Cámara, triggers, reset, update global, loop
-12. Dibujo: fondo (ridges, castillo parallax), suelo, decoraciones, entidades, enemigos,
+12. Dibujo: fondo (ridges, castillo parallax, ciclo de luz: sol/luna/estrellas/nubes/niebla),
+    suelo, decoraciones (9 tipos + pasto por zona), entidades, enemigos,
     proyectiles, nubes, fx, HUD, pantallas.
 
 Convenciones: entidades planas `{x, y (profundidad), z (altura)}`; orden de dibujo por `y`;
@@ -340,9 +397,14 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
 - Fuerte: 26 dmg/0.74 s ≈ 35 dps pero con control de masas.
 - Araña muere en 3 golpes básicos; orco en ~9; dragón en ~35 (o habilidades acumuladas).
 - Necromante 640 HP ≈ 45-70 s de fight con parries y habilidades.
-- Curva de niveles: con los tiers de gema (§5.1) y los 4+ cofres de mini-jefes (§5.1b, +1 nivel
-  cada uno), la progresión es más rápida que en v0.4; llegar a la arena ronda Nv 7-10 si limpias
-  oleadas y recoges los cofres.
+- Los 10 enemigos de zona (v0.8) escalan 24→65 HP con altibajos; la embestida del jabalí, la
+  roca de la catapulta y las descargas de la gárgola son **pareables**, y todo telegrafía:
+  nadie rompe el pilar de combate justo. El **marcado** (+30 % de daño recibido) hace que
+  las oleadas de la aldea castigan ignorar al farol; el **root** de la mano del pantano
+  premia matarla antes de acercarte.
+- Curva de niveles: con los tiers de gema (§5.1), los 4+ cofres de mini-jefes (§5.1b) y las 44
+  oleadas de v0.7, la progresión es rápida: llegar a la arena ronda Nv 8-14 si limpias oleadas y
+  recoges los cofres.
 - Palabra sagrada del Clérigo: antes curaba sin coste (spammable con el fuerte); ahora 1 s de
   canal + 5 s de cd → máximo ~1 cura/6 s frente a la regeneración base 0.25/s.
 
@@ -400,3 +462,52 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   (`xpNivel(nivel actual)`) (§5.1b). (4) **Gemas por colores**: 5 tiers
   gris/azul/verde/rojo/violeta (XP 1/3/8/20/50 × multiplicador del enemigo; drop rates
   50/25/14/8/3 %), con color, tamaño y sonido por tier (§5.1).
+- **v0.6** — **El viaje se vuelve progression visual: 10 zonas** (antes 4). El camino arranca en
+  **La Pradera Verde** (día, sol, nubes, flores y arbustos) y la luz se apaga etapa a etapa hasta
+  **La Ciudadela Negra**: bosque susurrante → bosque profundo → **bosque moribundo** (árboles
+  marchitos con hojas que caen) → páramo quemado → **pantano sombrío** (juncos, niebla densa) →
+  cementerio viejo → **aldea muerta** (cabañas rotas) → **gran muralla** → ciudadela (§8).
+  Sistema de luz por zona: cada zona aporta `dark` (0→1, monótono) y `mist`, interpolados por
+  `palAt` en las fronteras; el sol se pone y la luna sale, las estrellas y las nubes diurnas
+  aparecen/desaparecen según la oscuridad, la niebla del horizonte se tiñe y espesa, y el pasto
+  del primer plano toma el color `tuft` de cada zona. 5 decoraciones nuevas (arbusto, flor, árbol
+  marchito, junco, cabaña). Cada banner de zona lleva subtítulo narrativo y espera a que termine
+  el banner de intro (ya no se sobrescribe al empezar). Fix latente: `hexc` también parses
+  cadenas `rgb()` (el blend de montañas en fronteras no se rompía a NaN). Los triggers, el level
+  width y el balance no cambian. Test headless: `test_v06.js` (reemplaza a `test_v05.js`).
+- **v0.7** — **El camino se alarga más que el doble: LEVEL_W 12 000 → 25 000** con todas las posiciones
+  escaladas ×25/12 y redondeadas (zonas, oleadas, minijefes, arena y jefe conservan sus
+  proporciones) y **16 oleadas nuevas intercaladas**: 44 en total, encounter cada ~400-750 px
+  (más monstruos por trayecto que en v0.6 a pesar del mapa doble). La arena del Necromante pasa
+  a camLock 21700→fin con el jefe en x≈23550; entre el Dragón (16875) y la arena hay ~5 200 px
+  (~5,5 pantallas) de combate. Test headless: `test_v07.js` (reemplaza a `test_v06.js`).
+- **v0.8** — **Un enemigo con identidad por zona: 10 nuevos** integrados en las oleadas existentes
+  (mismo cadencia, +25 enemigos por trayecto). Pradera: **Jabalí desbocado** (embestida
+  telegrafiada, pareable, agotamiento). Susurrante: **Dríade** (aura sanadora a aliados).
+  Profundo: **Puma de las sombras** (sigilo + salto al acecho, expuesto tras saltar).
+  Moribundo: **Esporador** (nube de veneno al morir). Páramo: **Golem de brasas** (quemadura).
+  Pantano: **Mano del pantano** (trampa escondida, root + retirada vulnerable). Cementerio:
+  **Wight** (robo de vida 60 %). Aldea: **Portador de la lámpara** (marca: +30 % daño recibido).
+  Muralla: **Catapulta muerta** (rocas en arco a círculo telegrafiado, pareables). Ciudadela:
+  **Gárgola** (estatua emboscada, 3 descargas, luego frágil). Nuevos estados de jugador
+  (quemadura, marcado, root) con avisos en HUD; la poción desintoxica todo; nuevos proyectiles
+  (`rock` con gravedad + impacto AoE, `gbolt`) pareables. Test headless: `test_v08.js`
+  (reemplaza a `test_v07.js`).
+- **v0.9** — **Feel beat-em-up + tresrediseños + final cinematográfico + clima**:
+  (1) Combate melee al estilo Double Dragon Neon/Takeover/Absolum: el remate del combo (a3)
+  **aturde**, el **golpe fuerte tras un combo es un REMATE** (daño ×1.35, knockback ×1.9,
+  stagger 1.4 s, «¡REMATE!»), postura de recula en todo golpe (`hitT`), inclinación por
+  knockback y postura de stagger encorvada. (2) **Orco-gorila**: enorme, jorobado, brazos
+  larguísimos y puños (r 18→22). (3) **Dragón** rediseñado: 1.45× más grande (r 30→36),
+  cuernos, púas, dientes, alas con dedos. (4) **Muerte del Necromante**: 5.8 s de secuencia —
+  temblor creciente (jefe + cámara), explosión verde con almas que escapan y **derrumbe del
+  castillo negro** al fondo (se hunde, trozos y polvo, ventanas que se apagan). (5)
+  **Clima aleatorio por zona** (7 climas: pétalos, hojas, ceniza, tormenta con relámpagos,
+  ascuas, luciérnagas, fasces) sortsseedo al entrar a cada zona. Además: la cámara **pannea
+  hacia el jefe** durante su muerte (plano cinematográfico) y fix del castillo en el horizonte
+  (con LEVEL_W 25000 la parallax lo empujaba fuera de pantalla en la arena).
+  Test headless: `test_v09.js` (reemplaza a `test_v08.js`).
+- **v0.9.1** — La Pradera Verde es ahora un **camino de tierra amarillo**: el suelo de la zona
+  pasa de hierba a tierra apisonada con ruedas de carreta onduladas y piedritas (deterministas,
+  en coordenadas de mundo), y se desvanece en los últimos 600 px para fundirse con el sendero
+  de hierba del Bosque Susurrante.
