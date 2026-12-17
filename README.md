@@ -1,39 +1,39 @@
 # 🏰 El Camino al Castillo Negro
 
-## ▶️ [JUGAR AHORA — https://ludecan.github.io/guerrero/](https://ludecan.github.io/guerrero/)
+## ▶️ [PLAY NOW — https://ludecan.github.io/guerrero/](https://ludecan.github.io/guerrero/)
 
-Slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo *Vampire Survivors* y un jefe final necromante. Todo el juego es **un único `index.html`** (Canvas 2D + JavaScript vanilla + WebAudio procedural, **sin assets externos**): ábrelo en cualquier navegador y juega.
+A medieval slash-em-up / beat-em-up with side-scrolling, *Vampire Survivors*-style progression and a necromancer final boss. The whole game is **a single `index.html`** (Canvas 2D + vanilla JavaScript + procedural WebAudio, **zero external assets**): open it in any browser and play.
 
-## El viaje
+## The journey
 
-Cruza **10 zonas** de 25 000 px donde la luz se apaga etapa a etapa:
+Traverse **10 zones** spanning 25,000 px, where the light fades away stage by stage:
 
 `La Pradera Verde` → `Bosque Susurrante` → `Bosque Profundo` → `Bosque Moribundo` → `Páramo Quemado` → `Pantano Sombrío` → `Cementerio Viejo` → `Aldea Muerta` → `Gran Muralla` → `Ciudadela Negra`
 
-Cada zona estrena a **su enemigo con identidad propia** (jabalí que embiste, dríade sanadora, puma que acecha en sigilo, esporas que explotan al morir, golem que quema, mano del pantano que arrebata, wight que drena vida, farol que te marca, catapulta artillery, gárgola-estatua…), clima aleatorio, y minijefes con cofre. Al final: el Necromante de 3 fases y una muerte cinematográfica con derrumbe del castillo.
+Each zone introduces **its own enemy with a distinct identity** (charging boar, healing dryad, puma that stalks in stealth, spores that explode on death, fire-attacking golem, swamp hand that snatches, life-draining wight, lantern that marks you, catapult, stone-gargoyle…), random weather, and mini-bosses that drop chests. At the end: the 3-phase Necromancer and a cinematic death sequence with the castle collapsing.
 
-## Controles
+## Controls
 
-| Acción | Teclas |
+| Action | Keys |
 |---|---|
-| Mover | ← ↑ → ↓ / WASD |
-| Ataque débil (combo ×3 — el remate aturde) | Z / J |
-| Golpe fuerte (¡REMATE! tras un combo) | X / K |
-| Salto | ESPACIO / C |
-| Esquiva / dash (i-frames) | SHIFT / L |
-| Parry (la respuesta maestra) | V |
-| Elegir mejora / clase | 1 / 2 / 3 · ← → en el título |
-| Pausa · Silencio | P / ESC · M |
+| Move | ← ↑ → ↓ / WASD |
+| Light attack (×3 combo — the finisher stuns) | Z / J |
+| Heavy attack (¡REMATE! after a combo) | X / K |
+| Jump | SPACE / C |
+| Dodge / dash (i-frames) | SHIFT / L |
+| Parry (the master answer) | V |
+| Pick upgrade / class | 1 / 2 / 3 · ← → on the title screen |
+| Pause · Mute | P / ESC · M |
 
-7 clases jugables (Guerrero, Paladín, Pícaro, Mago, Clérigo, Druida, Explorador), 7 stats + 6 habilidades automáticas, gemas de EXP por tiers y cofres de minijefe.
+7 playable classes (Warrior, Paladin, Rogue, Mage, Cleric, Druid, Ranger), 7 stats + 6 passive abilities, tiered EXP gems and mini-boss chests.
 
-## Estructura
+## Structure
 
-- `index.html` — el juego completo (single file)
-- `GDD.md` — game design document vivo (versión, balance, bestiario, changelog)
-- `test_vNN.js` — smoke tests headless por build (`node test_v09.js` para la más reciente)
-- `claude/index.html` — variante experimental independiente
+- `index.html` — the complete game (single file)
+- `GDD.md` — living game design document (version, balance, bestiary, changelog)
+- `test_vNN.js` — per-build headless smoke tests (`node test_v09.js` for the latest)
+- `claude/index.html` — independent experimental variant
 
 ---
 
-Hecho con [OpenCode](https://opencode.ai) · comparte feedback y buenas suertes, guerrero. ⚔️
+Built with [OpenCode](https://opencode.ai) · share your feedback and good luck, warrior. ⚔️
