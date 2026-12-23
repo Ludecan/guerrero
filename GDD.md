@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.7 (build v0.9)
+> Game Design Document · versión 1.8 (build v0.9.2)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -144,6 +144,10 @@ Notas de diseño:
   (`CLASS_FIRE`), con animación propia (arco se encilla, orbe del mago carga).
 - El parry es universal; la visual cambia: escudo (cuerpo a cuerpo) o anillo mágico (distancia).
 - El daño de las armas escala con **Filo** (`st.dmg`) igual que las habilidades.
+- **Guerrero vs Paladín, lectura visual**: el Guerrero va **sin yelmo** (cara y pelo al
+  aire, cabeza `hair`) y con **cota de malla** (`mail:1`: anillos entrelazados, cuello de
+  paño y cinturón de cuero con hebilla); el Paladín conserva yelmo y placa dorada. El torso
+  lo dibuja `drawClassTorso`, compartido por el jugador en juego y la preview del título.
 
 ---
 
@@ -511,3 +515,9 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   pasa de hierba a tierra apisonada con ruedas de carreta onduladas y piedritas (deterministas,
   en coordenadas de mundo), y se desvanece en los últimos 600 px para fundirse con el sendero
   de hierba del Bosque Susurrante.
+- **v0.9.2** — **Rediseño visual del Guerrero**: ahora va **sin yelmo** (nuevo tipo de cabeza
+  `hair`: cara y pelo al aire) y su torso pasa de placa lisa a **cota de malla** (anillos
+  entrelazados, cuello de paño y cinturón de cuero con hebilla; flag `mail:1` en la clase).
+  El Paladín conserva yelmo y placa dorada, así las dos espadas se distinguen de un vistazo.
+  El torso se dibuja con `drawClassTorso`, nueva función compartida por el jugador en juego
+  y la preview del título (antes duplicada en ambos sitios). Stats y ataques sin cambios.
