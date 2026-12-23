@@ -756,31 +756,31 @@ function aDrawWeapon(P){
 
 /* ================= tarjetas ================= */
 const PLAYERS=[
- {id:'knight',name:'GUERRERO',en:'Warrior',role:'PV 100 · espada',cls:CLASSES[0],zoom:2.2,r:15,
+ {id:'knight',name:'GUERRERO',en:'Warrior',role:'PV 100 · espada',cls:CLASSES[0],zoom:2.2,r:15,h:51,
   notes:'Cota de malla con anillos y brillo del peto, hombreras de acero, cinturón de cuero con hebilla; espada con fuller, guarda y pomos; pelo con trazos y sombra.',
   before:bDrawPlayer,after:aDrawPlayer,
   states:[['Reposo',e=>{}],['Correr',e=>e.state='run'],['Combo ×1',e=>{e.state='attack';e.atk='a1'}],['Combo ×2',e=>{e.state='attack';e.atk='a2'}],['Combo ×3',e=>{e.state='attack';e.atk='a3'}],['Golpe fuerte',e=>{e.state='attack';e.atk='heavy'}],['Parry',e=>{e.state='parry';e.parryT=.12}],['Daño',e=>{e.state='hurt'}]]},
- {id:'paladin',name:'PALADÍN',en:'Paladin',role:'PV 130 · espada sagrada',cls:CLASSES[1],zoom:2.2,r:15,
+ {id:'paladin',name:'PALADÍN',en:'Paladin',role:'PV 130 · espada sagrada',cls:CLASSES[1],zoom:2.2,r:15,h:55,
   notes:'Placa dorada con cresta central y ribetes, yelmo con visera y cresta, espada de luz con filo brillante; capa con forro oscuro.',
   before:bDrawPlayer,after:aDrawPlayer,
   states:[['Reposo',e=>{}],['Correr',e=>e.state='run'],['Combo ×1',e=>{e.state='attack';e.atk='a1'}],['Combo ×2',e=>{e.state='attack';e.atk='a2'}],['Combo ×3',e=>{e.state='attack';e.atk='a3'}],['Strike divino',e=>{e.state='attack';e.atk='heavy'}],['Parry',e=>{e.state='parry';e.parryT=.12}],['Daño',e=>{e.state='hurt'}]]},
- {id:'thief',name:'PÍCARO',en:'Thief',role:'PV 80 · dagas',cls:CLASSES[2],zoom:2.2,r:15,
+ {id:'thief',name:'PÍCARO',en:'Thief',role:'PV 80 · dagas',cls:CLASSES[2],zoom:2.2,r:15,h:53,
   notes:'JD de cuero con correa cruzada y hebillas, capucha con sombra en la cara, daga de filo limpio; botas ligeras y capas cortas para moverse rápido.',
   before:bDrawPlayer,after:aDrawPlayer,
   states:[['Reposo',e=>{}],['Correr',e=>e.state='run'],['Combo ×1',e=>{e.state='attack';e.atk='a1'}],['Combo ×2',e=>{e.state='attack';e.atk='a2'}],['Combo ×3',e=>{e.state='attack';e.atk='a3'}],['Cuchilla lanzada',e=>{e.state='attack';e.atk='heavy'}],['Parry',e=>{e.state='parry';e.parryT=.12}],['Daño',e=>{e.state='hurt'}]]},
- {id:'mage',name:'MAGO',en:'Mage',role:'PV 70 · bastón',cls:CLASSES[3],zoom:2.0,r:15,
+ {id:'mage',name:'MAGO',en:'Mage',role:'PV 70 · bastón',cls:CLASSES[3],zoom:2.0,r:15,h:67,
   notes:'Bata con pliegues y cíngulo, sombrero con banda y estrella, bastón con orbe de cristal que carga al apuntar.',
   before:bDrawPlayer,after:aDrawPlayer,
   states:[['Reposo',e=>{}],['Correr',e=>e.state='run'],['Misil ×1',e=>{e.state='attack';e.atk='a1'}],['Misil ×2',e=>{e.state='attack';e.atk='a2'}],['Misil ×3',e=>{e.state='attack';e.atk='a3'}],['Bola de fuego',e=>{e.state='attack';e.atk='heavy'}],['Parry mágico',e=>{e.state='parry';e.parryT=.12}],['Daño',e=>{e.state='hurt'}]]},
- {id:'cleric',name:'CLÉRIGO',en:'Cleric',role:'PV 110 · maza',cls:CLASSES[4],zoom:2.2,r:15,
+ {id:'cleric',name:'CLÉRIGO',en:'Cleric',role:'PV 110 · maza',cls:CLASSES[4],zoom:2.2,r:15,h:57,
   notes:'Bata clara con banda bordada y cíngulo dorado, halo con resplandor, maza de solapas; el anillo de canalización de la palabra sagrada queda intacto.',
   before:bDrawPlayer,after:aDrawPlayer,
   states:[['Reposo',e=>{}],['Correr',e=>e.state='run'],['Combo ×1',e=>{e.state='attack';e.atk='a1'}],['Combo ×2',e=>{e.state='attack';e.atk='a2'}],['Combo ×3',e=>{e.state='attack';e.atk='a3'}],['Palabra sagrada',e=>{e.state='attack';e.atk='heavy'}],['Parry',e=>{e.state='parry';e.parryT=.12}],['Daño',e=>{e.state='hurt'}]]},
- {id:'druid',name:'DRUIDA',en:'Druid',role:'PV 95 · bastón',cls:CLASSES[5],zoom:2.2,r:15,
+ {id:'druid',name:'DRUIDA',en:'Druid',role:'PV 95 · bastón',cls:CLASSES[5],zoom:2.2,r:15,h:53,
   notes:'Bata de corteza con banda de hojas bordadas, corona de hojas con nervio, bastón de roble con rama viva y hojas.',
   before:bDrawPlayer,after:aDrawPlayer,
   states:[['Reposo',e=>{}],['Correr',e=>e.state='run'],['Combo ×1',e=>{e.state='attack';e.atk='a1'}],['Combo ×2',e=>{e.state='attack';e.atk='a2'}],['Combo ×3',e=>{e.state='attack';e.atk='a3'}],['Espinas',e=>{e.state='attack';e.atk='heavy'}],['Parry',e=>{e.state='parry';e.parryT=.12}],['Daño',e=>{e.state='hurt'}]]},
- {id:'ranger',name:'EXPLORADOR',en:'Ranger',role:'PV 85 · arco',cls:CLASSES[6],zoom:2.2,r:15,
+ {id:'ranger',name:'EXPLORADOR',en:'Ranger',role:'PV 85 · arco',cls:CLASSES[6],zoom:2.2,r:15,h:53,
   notes:'Cuero verde con correas y costuras, capucha con sombra, arco con degradado de madera y grip de cuero; flecha con punta luminosa y plumas.',
   before:bDrawPlayer,after:aDrawPlayer,
   states:[['Reposo',e=>{}],['Correr',e=>e.state='run'],['Disparo ×1',e=>{e.state='attack';e.atk='a1'}],['Disparo ×2',e=>{e.state='attack';e.atk='a2'}],['Disparo ×3',e=>{e.state='attack';e.atk='a3'}],['Triple disparo',e=>{e.state='attack';e.atk='heavy'}],['Parry mágico',e=>{e.state='parry';e.parryT=.12}],['Daño',e=>{e.state='hurt'}]]},
@@ -822,7 +822,8 @@ function drawPanel(cv,fn,m,e){
   c.clearRect(0,0,250,190);
   c.save();
   c.translate(125,158);
-  const z=m.zoom*zoomMul;
+  /* topo el zoom por clase: el cuerpo completo (pies a cabeza) entra siempre en el panel */
+  const z=Math.min(m.zoom*zoomMul,152/(m.h||70));
   c.scale(z,z);
   /* la sombra la dibuja cada función (shadow dentro de drawPlayer) */
   fn(e);
