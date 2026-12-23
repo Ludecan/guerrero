@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.8 (build v0.9.2)
+> Game Design Document · versión 1.11 (build v0.9.5)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -161,16 +161,23 @@ más raros (los pesos suman 100):
 | Tier | Color | XP base | Drop rate |
 |---|---|---|---|
 | 1 | gris | 1 | 50 % |
-| 2 | azul | 3 | 25 % |
-| 3 | verde | 8 | 14 % |
-| 4 | rojo | 20 | 8 % |
-| 5 | violeta | 50 | 3 % |
+| 2 | azul | 2 | 25 % |
+| 3 | verde | 4 | 14 % |
+| 4 | rojo | 8 | 8 % |
+| 5 | violeta | 16 | 3 % |
 
 - **XP real = XP del tier × multiplicador del enemigo** (tabla siguiente). Cada gema de una ráfaga
   tira su propio tier de forma independiente.
 - Tamaño, brillo y tono del sonido de recogida escalan con el tier.
 - Radio de imán base **70 px** (+55/nivel de Imán); las gemas son atraídas y volan al jugador.
 - Caducidad 22 s (parpadean antes de desaparecer).
+- **Probabilidad efectiva (v0.9.5):** la prob. base de la tabla se multiplica por `GEM_DROP = 2.5`,
+  así casi todo enemigo común suelta gema en cada baja (~18 recogidas/min en simulación, frente a
+  ~11/min con drop base). La curva de nivel se empina a la par (§5.2) para que la llegada a la
+  arena no cambie: la barra se mueve casi siempre sin inflar el nivel.
+- **Gemas ambientales:** los enemigos que suelta el director ambiental (§8) tiran gema con el 30 %
+  de la probabilidad de drop normal (efectivo 38-53 % tras `GEM_DROP`) — son presión, no botín;
+  las oleadas de trigger conservan el drop completo.
 
 | Enemigo | Multiplicador | Prob. drop |
 |---|---|---|
@@ -192,7 +199,9 @@ suelta 1 gema segura (×3).
 - Juice propio: arpegio dorado ascendente, partículas y texto «¡COFRE! +N XP».
 
 ### 5.2 Curva de nivel
-`xpNivel(l) = 5 + (l−1)×4`  →  Nv2: 5 · Nv3: 9 · Nv4: 13 · Nv5: 17 …
+`xpNivel(l) = 6 + (l−1)×8`  →  Nv2: 6 · Nv3: 14 · Nv4: 22 · Nv5: 30 …
+(v0.9.5, acoplada a `GEM_DROP = 2.5` de §5.1: drops más frecuentes + curva más empinada = feedback
+constante — ~19 % de barra por gema — con la misma llegada esperada a la arena, ~Nv 10.)
 El XP sobrante pasa al siguiente nivel. Subir de nivel **pausa el juego** y abre la pantalla de
 elección; si subes varios niveles a la vez, las elecciones se encolan.
 
@@ -296,6 +305,16 @@ El camino mide **25 000 px** con **44 oleadas**, encounter cada ~400-750 px. Des
 estrena a su enemigo temático, integrados en las oleadas existentes (mismo cadencia, +25 enemigos
 por trayecto). Entre el Dragón (16875) y el Necromante (22100) hay ~5 200 px (~5,5 pantallas)
 de combate contra enemigos comunes.
+
+**Director ambiental (v0.9.4):** además de las oleadas por trigger, un spawner continuo mantiene
+**1-3 enemigos temáticos de la zona** convergiendo sobre el jugador (objetivo: 2 hasta la mitad
+del camino, 3 en las zonas finales), spawnando cada ~1.2-2.2 s a ~520-660 px (justo fuera de
+pantalla) cuando hay menos del objetivo cerca. Las oleadas de trigger son la fuente de **picos de
+4-8** encima de ese suelo, con un **tope duro de 8 cercanos** para evitar apiñamientos. Tras morir
+un mini-jefe hay un **respiro de ~3 s** (el director se pausa y las oleadas se topan a 4) para que
+no llegue la siguiente oleada encima de la recuperación del jefe. Sueltan gema al 30 % (§5.1).
+Medido en simulación: apertura ~2 enemigos, 1-3 presentes ~50-65 % del tiempo, picos 4-8 ~30-44 %,
+pantalla vacía ~2 %.
 
 | x | Contenido |
 |---|---|
@@ -406,9 +425,18 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   nadie rompe el pilar de combate justo. El **marcado** (+30 % de daño recibido) hace que
   las oleadas de la aldea castigan ignorar al farol; el **root** de la mano del pantano
   premia matarla antes de acercarte.
-- Curva de niveles: con los tiers de gema (§5.1), los 4+ cofres de mini-jefes (§5.1b) y las 44
-  oleadas de v0.7, la progresión es rápida: llegar a la arena ronda Nv 8-14 si limpias oleadas y
-  recoges los cofres.
+- Curva de niveles (v0.9.3): los tiers de gema se rebalancearon a XP 1/2/4/8/16 (§5.1) para que la
+  progresión apunte a llegar a la arena del Necromante en torno a **Nv 10-11** (media ~10.5 en
+  simulación de un jugador que limpia oleadas y recoge gemas y cofres). Con 9-10 elecciones de
+  mejora hay builds variadas sin volver al jugador demasiado poderoso; un jugador muy minucioso
+  (lo recoge todo) puede rondar Nv 12-14.
+- Densidad (v0.9.4): el director ambiental mantiene 1-3 enemigos (~50-67 % del tiempo) y las
+  oleadas dan picos de 4-8 (~30-45 %) con tope duro de 8; pantalla vacía ~2 %. Las gemas
+  ambientales al 30 % (§5.1) evitan que la presión infla el nivel: la arena sigue en Nv 10-11.
+- Economía XP (v0.9.5): `GEM_DROP ×2.5` + curva `6 + 8×(l−1)` (§5.1-5.2) suben las recogidas a
+  ~18/min (~19 % de barra por gema, vs ~11/min y ~23 % antes) sin mover la llegada a la arena:
+  mediana **Nv 10** (rango 8-11 en sim de 20 runs). La progresión se siente continua; el nivel
+  sube al mismo ritmo que en v0.9.3-0.9.4 pero con la barra moviéndose casi siempre.
 - Palabra sagrada del Clérigo: antes curaba sin coste (spammable con el fuerte); ahora 1 s de
   canal + 5 s de cd → máximo ~1 cura/6 s frente a la regeneración base 0.25/s.
 
@@ -521,3 +549,27 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   El Paladín conserva yelmo y placa dorada, así las dos espadas se distinguen de un vistazo.
   El torso se dibuja con `drawClassTorso`, nueva función compartida por el jugador en juego
   y la preview del título (antes duplicada en ambos sitios). Stats y ataques sin cambios.
+- **v0.9.3** — **Rebalance de la EXP por gema: los tiers dan menos XP.** Los tiers de gema pasan
+  de XP 1/3/8/20/50 a **1/2/4/8/16** (§5.1), sin tocar drop rates ni multiplicadores de enemigo.
+  Objetivo: que el jugador esperado llegue a la arena del Necromante en torno a **Nv 10-11** (antes
+  rondaba Nv 15, con un techo teórico de ~Nv 23 si recogía todo). Con 9-10 elecciones de mejora
+  hay builds variadas sin que el jugador sea demasiado poderoso; de paso baja la varianza (las
+  violetas de 50 XP dominaban la progresión). Verificado con simulación headless: nivel medio en
+  la arena ~10.5 (rango ~7-14). Llegar con menos nivel hace el fight final más exigente (§12).
+- **v0.9.4** — **Densidad de combate: director ambiental + picos acotados.** Nuevo spawner
+  continuo que mantiene **1-3 enemigos temáticos de la zona** sobre el jugador (presión constante;
+  sueltan gema al 30 % — presión, no botín), mientras las oleadas de trigger pasan a ser la fuente
+  de **picos de 4-8** con un tope duro de 8 cercanos (antes las pantallas quedaban vacías y había
+  apiñamientos de hasta ~20). Cuatro oleadas tardías amplias a 5 enemigos (wights/orcos 16250,
+  fantasmas/demonios 19900, lobos/demonios 20750, gárgolas/orcos 21550). Simulación headless:
+  1-3 presentes ~50-67 % del tiempo, picos 4-8 ~30-45 %, pantalla vacía ~2 %; nivel en la arena
+  ~Nv 10-11 (banda objetivo de v0.9.3). Test headless v0.9 verde. Ajuste de pacing tras playtest:
+  suelo inicial subido a 2, spawn ambiental más cerca (~520-660 px) y respiro de ~3 s tras
+  mini-jefes (evita el pico de 8 justo tras el jefe); apertura ~2 enemigos, post-jefe ~3.
+- **v0.9.5** — **Economía XP: drops frecuentes + curva más empinada.** Tras el playtest de v0.9.4
+  la EXP se sentía escasa: los tiers de v0.9.3 dan poco XP por gema y la densidad nueva mataba más
+  despacio de lo que subía la barra. Se acoplan dos perillas: `GEM_DROP = 2.5` multiplica la
+  probabilidad de drop de cada enemigo (§5.1; casi todo baja suelta gema, ~18 recogidas/min) y la
+  curva pasa a `xpNivel(l) = 6 + 8×(l−1)` (§5.2, antes 5+4). Los ambientales mantienen su recorte
+  ×0.3. Barrido headless (drop × curva) eligió el combo con la distribución más ceñida: arena
+  mediana **Nv 10** (rango 8-11, 20 runs), ~19 % de barra por recogida. Test headless v0.9 verde.

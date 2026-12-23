@@ -297,8 +297,8 @@ function killEnemy(e){
   if(e.type==='dragon')dropGem(e.x,e.y,2,6);
   else if(e.type==='wolfalpha')dropGem(e.x,e.y,3,4);
   else if(e.type==='mother')dropGem(e.x,e.y,2,3);
-  else{const d=EDEF[e.type];if(d.gc&&rnd()<d.gc)dropGem(e.x,e.y,d.gem||1,1)}
-  if(e.mini)dropChest(e.x,e.y);
+  else{const d=EDEF[e.type];const gc=(d.gc||0)*GEM_DROP*(e.ambient?.3:1);if(gc&&rnd()<gc)dropGem(e.x,e.y,d.gem||1,1)}
+  if(e.mini){dropChest(e.x,e.y);G.breathT=3}
   if(e.type==='mother'||rnd()<.1)G.pickups.push({x:e.x,y:e.y,type:'hp',bob:rnd(TAU)});
 }
 function dropChest(x,y){G.pickups.push({x,y,type:'chest',bob:rnd(TAU)})}
@@ -406,16 +406,35 @@ const EDEF={
 };
 const SPAWN_STATE={demon:'hover',wolf:'stalk',wolfalpha:'stalk',dragon:'fly',deathknight:'stalk',
   puma:'lurk',hand:'hide',catapult:'idle',gargoyle:'perch'};
+/* ambient director: zone-themed pools and the on-screen presence target (1-3 baseline) */
+const ZONE_POOL=[
+  ['spider','boar'],
+  ['spider','dryad','demon'],
+  ['demon','wolf','ghost','puma'],
+  ['spore','skeleton','ghost','wolf'],
+  ['skeleton','ghost','gorgon','demon','golem'],
+  ['gorgon','wolf','orc','hand'],
+  ['wight','orc','ghost','skeleton'],
+  ['demon','orc','lantern','ghost'],
+  ['wolf','demon','catapult','ghost'],
+  ['gargoyle','orc','ghost','wight'],
+];
+const ZONE_TARGET=[2,2,2,2,2,2,2,3,3,3];
 function addEnemy(type,x,y,o={}){const d=EDEF[type];
   const e={id:++G.eid,type,x,y,z:o.z||0,kx:0,hp:d.hp,maxhp:d.hp,r:d.r,
     facing:x>G.p.x?-1:1,state:o.state||SPAWN_STATE[type]||'walk',t:0,flash:0,atkCd:rnd(.4,1.2),
     ph:rnd(TAU),side:Math.random()<.5?1:-1,tyOff:rnd(-44,44),shootCd:rnd(1.2,2.6),
     hitDone:false,gone:false,diveV:null,castDone:false};
   G.enemies.push(e);return e}
-function wave(type,n,o={}){for(let i=0;i<n;i++){
-  const side=o.side||(i%2?1:-1);
-  const x=clamp(G.p.x+side*(W*.55+rnd(0,90)),30,LEVEL_W-30);
-  addEnemy(type,x,rnd(FLOOR_TOP+16,FLOOR_BOT-10));}}
+function nearCount(R){const P=G.p;if(!P)return 0;let n=0;R=R||620;
+  for(const e of G.enemies){if(e.gone||e.state==='die')continue;
+    if(Math.abs(e.x-P.x)<R&&Math.abs(e.y-P.y)<240)n++}
+  return n}
+function wave(type,n,o={}){const cap=(G.breathT||0)>0?4:8;const m=Math.min(n,cap-nearCount(1000));
+  for(let i=0;i<m;i++){
+    const side=o.side||(i%2?1:-1);
+    const x=clamp(G.p.x+side*(W*.55+rnd(0,90)),30,LEVEL_W-30);
+    addEnemy(type,x,rnd(FLOOR_TOP+16,FLOOR_BOT-10));}}
 function riseSkeletons(n){S.summon();
   for(let i=0;i<n;i++){
     const x=clamp(G.p.x+rnd(-240,240),40,LEVEL_W-40),y=rnd(FLOOR_TOP+16,FLOOR_BOT-10);
@@ -453,7 +472,7 @@ const TRIGGERS=[
   {x:14900,fn:()=>{wave('orc',1);wave('hand',2)}},
   {x:15300,fn:()=>{riseSkeletons(3);wave('gorgon',1)}},
   {x:15800,fn:()=>{wave('orc',2);wave('hand',1)}},
-  {x:16250,fn:()=>{wave('wight',2);wave('orc',1)}},
+  {x:16250,fn:()=>{wave('wight',3);wave('orc',2)}},
   {x:16875,fn:()=>{mini('dragon');wave('orc',1)}},
   {x:17400,fn:()=>{wave('wight',2);wave('ghost',1)}},
   {x:17800,fn:()=>{wave('wight',1);wave('ghost',1)}},
@@ -461,11 +480,11 @@ const TRIGGERS=[
   {x:18650,fn:()=>{wave('orc',1);wave('lantern',2)}},
   {x:19050,fn:()=>{wave('lantern',1);wave('orc',1)}},
   {x:19500,fn:()=>wave('demon',2)},
-  {x:19900,fn:()=>{wave('ghost',2);wave('demon',1)}},
+  {x:19900,fn:()=>{wave('ghost',3);wave('demon',2)}},
   {x:20300,fn:()=>{wave('wolf',1);wave('catapult',1)}},
-  {x:20750,fn:()=>{wave('wolf',2);wave('demon',1)}},
+  {x:20750,fn:()=>{wave('wolf',3);wave('demon',2)}},
   {x:21150,fn:()=>{wave('catapult',1);wave('ghost',1)}},
-  {x:21550,fn:()=>{wave('gargoyle',2);wave('orc',1)}},
+  {x:21550,fn:()=>{wave('gargoyle',3);wave('orc',2)}},
 ];
 const MINI_NAMES={mother:'ARAÑA MADRE',wolfalpha:'EL LOBO ALFA',dragon:'DRAGÓN DE LA CIUDADELA',deathknight:'DEATH KNIGHT'};
 function mini(type){
@@ -1368,14 +1387,19 @@ function updatePickups(dt){const P=G.p;
   G.pickups=G.pickups.filter(p=>!p.gone);
 }
 /* ---------- experiencia / niveles / mejoras ---------- */
-function xpNeed(l){return 5+(l-1)*4}
+/* XP economy (v0.9.5): GEM_DROP multiplica la probabilidad de drop de cada enemigo (los
+   ambientales mantienen su share x0.3 de "presión, no botín"); la curva por nivel es
+   base + step. Ajustados juntos en simulación headless: ~18 recogidas/min, ~19 % de barra
+   por gema y nivel en la arena ~10 (banda objetivo 10-12). */
+const XP_BASE=6,XP_STEP=8,GEM_DROP=2.5;
+function xpNeed(l){return XP_BASE+(l-1)*XP_STEP}
 /* tiers de gema: gris < azul < verde < rojo < violeta (más XP, más raros) */
 const GEM_TIERS=[
  {v:1, c:'#8f8f8f',hi:'#d0d0d0',glow:'170,170,170', w:50,s:5},
- {v:3, c:'#3d8bff',hi:'#a8d0ff',glow:'90,160,255',  w:25,s:5.5},
- {v:8, c:'#3ddc5a',hi:'#b0f5c0',glow:'90,235,120',  w:14,s:6.5},
- {v:20,c:'#ff4444',hi:'#ffb0a0',glow:'255,100,90',  w:8, s:7.5},
- {v:50,c:'#c44aff',hi:'#eab6ff',glow:'205,120,255', w:3, s:8.5},
+ {v:2, c:'#3d8bff',hi:'#a8d0ff',glow:'90,160,255',  w:25,s:5.5},
+ {v:4, c:'#3ddc5a',hi:'#b0f5c0',glow:'90,235,120',  w:14,s:6.5},
+ {v:8, c:'#ff4444',hi:'#ffb0a0',glow:'255,100,90',  w:8, s:7.5},
+ {v:16,c:'#c44aff',hi:'#eab6ff',glow:'205,120,255', w:3, s:8.5},
 ];
 function rollGemTier(){let r=rnd(100);
   for(let i=0;i<GEM_TIERS.length;i++){r-=GEM_TIERS[i].w;if(r<=0)return i}
@@ -1668,8 +1692,25 @@ function resetGame(){
   G.weather={type:'clear',t:0,dur:0};G.wparts=[];G.castleT=0;G.flashT=0;
   G.p=newPlayer();
   for(const t of TRIGGERS)t.done=false;
+  dirCd=0;G.breathT=0;
   Music.mode=0;Music.start();
   banner('EL CAMINO AL CASTILLO NEGRO','Alcanza la torre del necromante al fondo',3);
+}
+/* ambient director: keeps 1-3 zone-themed enemies converging on the player (pressure, not loot) */
+let dirCd=0;
+function updateDirector(dt){
+  if(G.breathT>0)G.breathT-=dt;
+  if(G.state!=='play'||G.bossStarted)return;
+  const P=G.p;if(!P||P.state==='dead')return;
+  if(G.breathT>0)return;
+  dirCd-=dt;if(dirCd>0)return;
+  const z=zoneAt(P.x);
+  if(nearCount()>=ZONE_TARGET[z])return;
+  const pool=ZONE_POOL[z],type=pool[(rnd(pool.length))|0];
+  const face=P.facing||1,side=Math.random()<.75?face:-face;
+  const e=addEnemy(type,clamp(P.x+side*(520+rnd(0,140)),40,LEVEL_W-40),rnd(FLOOR_TOP+16,FLOOR_BOT-10));
+  e.ambient=1;
+  dirCd=1.2+rnd(0,1);
 }
 function update(dt){G.playT+=dt;
   G.hurtFlash=Math.max(0,G.hurtFlash-dt);
@@ -1683,6 +1724,7 @@ function update(dt){G.playT+=dt;
   updateFx(dt);
   updateParts(dt);
   updateWeather(dt);
+  updateDirector(dt);
   if(G.castleT>0)G.castleT+=dt;
   updateCamera(dt);
   updateProgress();
