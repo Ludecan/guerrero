@@ -499,6 +499,14 @@ function aDrawClassHead(C){
     /* pelo con trazos y sombra bajo el flequillo */
     ctx.fillStyle='#4a3020';
     ctx.beginPath();ctx.arc(0,-43.2,6.9,Math.PI,0);ctx.fill();
+    /* nuca: mechón corto detrás de la cabeza (no largo) */
+    ctx.beginPath();ctx.moveTo(-6.6,-43.5);
+    ctx.quadraticCurveTo(-7.4,-39,-5.2,-36.8);
+    ctx.lineTo(-2.6,-38.2);
+    ctx.quadraticCurveTo(-4.2,-40.8,-4,-43.5);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#63432e';ctx.lineWidth=.7;
+    ctx.beginPath();ctx.moveTo(-5.6,-42.5);ctx.quadraticCurveTo(-6,-39.5,-4.8,-37.8);ctx.stroke();
     ctx.strokeStyle='#63432e';ctx.lineWidth=.9;
     ctx.beginPath();
     ctx.moveTo(-5.4,-44.6);ctx.quadraticCurveTo(-2.5,-48.4,1,-47.2);
@@ -506,14 +514,25 @@ function aDrawClassHead(C){
     eyes();
     ctx.fillStyle='rgba(110,65,35,.22)';ctx.fillRect(-6,-43.4,12,1.1);
   }else if(C.head==='helm'){
-    /* yelmo dorado con visera, barra nasal y cresta */
+    /* armet: calota redondeada, cola trasera y visera frontal mirando al frente */
     const hg=ctx.createLinearGradient(-7,-49,6,-36);
     hg.addColorStop(0,'#f4e6ac');hg.addColorStop(.5,'#d8c890');hg.addColorStop(1,'#a2884e');
+    ctx.fillStyle='#a2884e';
+    ctx.beginPath();ctx.moveTo(-6.2,-38.6);
+    ctx.quadraticCurveTo(-8.8,-35,-7.6,-31.2);
+    ctx.lineTo(-3.4,-35.6);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(96,74,22,.5)';ctx.lineWidth=.7;
+    ctx.beginPath();ctx.moveTo(-6.2,-38.6);ctx.quadraticCurveTo(-8.8,-35,-7.6,-31.2);ctx.stroke();
     ctx.fillStyle=hg;ctx.beginPath();ctx.arc(0,-42,7,0,TAU);ctx.fill();
     ctx.strokeStyle='rgba(96,74,22,.6)';ctx.lineWidth=.9;
     ctx.beginPath();ctx.arc(0,-42,7,0,TAU);ctx.stroke();
-    ctx.fillStyle='#14161c';ctx.fillRect(-5,-44.6,10,3);
-    ctx.fillStyle=hg;ctx.fillRect(-.9,-44.6,1.8,3);
+    /* visera frontal con ranura horizontal (mirada al frente, no a la cámara) */
+    ctx.fillStyle='#c4b078';
+    ctx.beginPath();ctx.moveTo(.6,-46.6);ctx.lineTo(6.9,-44.6);ctx.lineTo(7.3,-39.4);ctx.lineTo(.6,-37.4);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(96,74,22,.55)';ctx.lineWidth=.8;
+    ctx.beginPath();ctx.moveTo(.6,-46.6);ctx.lineTo(6.9,-44.6);ctx.lineTo(7.3,-39.4);ctx.lineTo(.6,-37.4);ctx.closePath();ctx.stroke();
+    ctx.fillStyle='#14161c';ctx.fillRect(2.4,-44.3,4.4,2.3);
+    ctx.fillStyle='rgba(96,74,22,.6)';ctx.fillRect(3.2,-41.2,1,1);ctx.fillRect(5,-41,1,1);
     ctx.fillStyle='#f0e0a0';
     ctx.beginPath();ctx.moveTo(-2,-49);ctx.quadraticCurveTo(0,-54.5,4,-49);ctx.lineTo(2,-47);ctx.closePath();ctx.fill();
     ctx.strokeStyle='rgba(120,95,35,.5)';ctx.lineWidth=.7;
@@ -531,6 +550,15 @@ function aDrawClassHead(C){
     ctx.beginPath();ctx.moveTo(-8,-38);
     ctx.quadraticCurveTo(-10,-52,0,-52);ctx.quadraticCurveTo(10,-52,8,-38);
     ctx.quadraticCurveTo(5,-45,-8,-38);ctx.closePath();ctx.fill();
+    /* cierre de la capucha detrás de la cabeza */
+    ctx.fillStyle=hgd;
+    ctx.beginPath();ctx.moveTo(-8,-37.6);
+    ctx.quadraticCurveTo(-9.6,-45,-4.6,-50.6);
+    ctx.quadraticCurveTo(-3.2,-46.4,-3.6,-42);
+    ctx.quadraticCurveTo(-3.9,-39.4,-5.6,-37.6);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=.6;
+    ctx.beginPath();ctx.moveTo(-4.8,-50);ctx.quadraticCurveTo(-3.4,-45,-4.2,-39.6);ctx.stroke();
     ctx.strokeStyle='rgba(0,0,0,.28)';ctx.lineWidth=.7;
     ctx.beginPath();ctx.moveTo(-6.2,-39.5);ctx.quadraticCurveTo(-7.5,-48,-1,-50.5);ctx.stroke();
   }else if(C.head==='hat'){
@@ -540,14 +568,32 @@ function aDrawClassHead(C){
     const hg2=ctx.createLinearGradient(-9,-66,9,-46);
     hg2.addColorStop(0,shade(C.armor,.24));hg2.addColorStop(1,shade(C.armor,-.16));
     ctx.fillStyle=hg2;
-    ctx.beginPath();ctx.moveTo(-9,-46);ctx.lineTo(9,-46);ctx.lineTo(2,-66);ctx.closePath();ctx.fill();
-    ctx.fillRect(-10,-47,20,3);
-    ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=.7;
-    ctx.beginPath();ctx.moveTo(-6.5,-48);ctx.quadraticCurveTo(-2.5,-56,1.4,-64);ctx.stroke();
-    ctx.fillStyle=C.trim;ctx.fillRect(-6,-53,7,2.2);
-    ctx.fillStyle='#ffd76a';ctx.shadowColor='#ffd76a';ctx.shadowBlur=4;
-    ctx.beginPath();ctx.moveTo(-2.5,-55.4);ctx.lineTo(-1.4,-53.4);ctx.lineTo(-2.5,-51.4);ctx.lineTo(-3.6,-53.4);ctx.closePath();ctx.fill();
-    ctx.shadowBlur=0;
+    if(HAT_ALT){
+      /* alternativa: ala ancha redondeada y cónica con punta curvada hacia delante */
+      ctx.beginPath();ctx.ellipse(0,-46.8,10.8,2.9,0,0,TAU);ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-6.6,-47);
+      ctx.quadraticCurveTo(-3.4,-56,0.6,-61.5);
+      ctx.quadraticCurveTo(4.6,-66.5,8.6,-62.5);
+      ctx.quadraticCurveTo(6.4,-60.5,5.2,-56.5);
+      ctx.quadraticCurveTo(4,-52,5.6,-47);
+      ctx.closePath();ctx.fill();
+      ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=.7;
+      ctx.beginPath();ctx.moveTo(-4.6,-48.5);ctx.quadraticCurveTo(-1.6,-56,1.6,-61);ctx.stroke();
+      ctx.fillStyle=C.trim;ctx.fillRect(-6,-52.5,7,2.2);
+      ctx.fillStyle='#ffd76a';ctx.shadowColor='#ffd76a';ctx.shadowBlur=4;
+      ctx.beginPath();ctx.moveTo(-1.8,-56.6);ctx.lineTo(-.7,-54.6);ctx.lineTo(-1.8,-52.6);ctx.lineTo(-2.9,-54.6);ctx.closePath();ctx.fill();
+      ctx.shadowBlur=0;
+    }else{
+      ctx.beginPath();ctx.moveTo(-9,-46);ctx.lineTo(9,-46);ctx.lineTo(2,-66);ctx.closePath();ctx.fill();
+      ctx.fillRect(-10,-47,20,3);
+      ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=.7;
+      ctx.beginPath();ctx.moveTo(-6.5,-48);ctx.quadraticCurveTo(-2.5,-56,1.4,-64);ctx.stroke();
+      ctx.fillStyle=C.trim;ctx.fillRect(-6,-53,7,2.2);
+      ctx.fillStyle='#ffd76a';ctx.shadowColor='#ffd76a';ctx.shadowBlur=4;
+      ctx.beginPath();ctx.moveTo(-2.5,-55.4);ctx.lineTo(-1.4,-53.4);ctx.lineTo(-2.5,-51.4);ctx.lineTo(-3.6,-53.4);ctx.closePath();ctx.fill();
+      ctx.shadowBlur=0;
+    }
   }else if(C.head==='halo'){
     face(6.5);
     /* cabello cano con trazos + aura suave */
@@ -624,6 +670,26 @@ function aDrawWeapon(P){
       ctx.moveTo(-4-pullK*5,0);ctx.lineTo(-6.5-pullK*5,2);ctx.lineTo(-4.5-pullK*5,0);ctx.closePath();ctx.fill();
     }
     ctx.restore();
+    /* parry del arco: destello de energía delante (el arco retorna antes de la cadena de parry) */
+    if(P.state==='parry'){
+      const pk=clamp(P.parryT/.17,0,1),r=8+(1-pk)*12;
+      ctx.save();ctx.translate(11,-27);
+      const gg=ctx.createRadialGradient(0,0,1,0,0,r*1.15);
+      gg.addColorStop(0,'rgba(120,255,180,'+(.14*pk)+')');gg.addColorStop(1,'rgba(120,255,180,0)');
+      ctx.fillStyle=gg;ctx.beginPath();ctx.arc(0,0,r*1.15,0,TAU);ctx.fill();
+      ctx.strokeStyle='rgba(160,255,200,'+(.85*pk)+')';ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(0,0,r,-1.25,1.25);ctx.stroke();
+      ctx.strokeStyle='rgba(235,255,245,'+(.6*pk)+')';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.arc(0,0,r*.62,-1.1,1.1);ctx.stroke();
+      ctx.strokeStyle='rgba(160,255,200,'+(.7*pk)+')';ctx.lineWidth=1.5;
+      ctx.beginPath();
+      for(const a of[-.9,0,.9]){
+        ctx.moveTo(Math.cos(a)*(r+2),Math.sin(a)*(r+2));
+        ctx.lineTo(Math.cos(a)*(r+7),Math.sin(a)*(r+7));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     return;
   }
   const trail=at&&P.t>=at.wind&&P.t<at.wind+at.act?1:0;
@@ -746,15 +812,51 @@ function aDrawWeapon(P){
         ctx.beginPath();ctx.arc(0,0,12+k*16,0,TAU);ctx.stroke();
       }
       ctx.restore();
-    }else if(P.parryT>0){
-      const k=1-P.parryT/.17;
-      ctx.strokeStyle='rgba(140,230,255,'+(1-k)+')';ctx.lineWidth=3;
-      ctx.beginPath();ctx.arc(6,-26,12+k*16,0,TAU);ctx.stroke();
+    }else if(C.id==='mage'){
+      /* campo de fuerza: semicírculo frontal que crece y se apaga */
+      const pk=clamp(P.parryT/.17,0,1),r=9+(1-pk)*13;
+      ctx.save();ctx.translate(9,-27);
+      const fg=ctx.createRadialGradient(0,0,1,0,0,r);
+      fg.addColorStop(0,'rgba(190,240,255,'+(.30*pk+.06)+')');
+      fg.addColorStop(1,'rgba(80,140,255,0)');
+      ctx.fillStyle=fg;
+      ctx.beginPath();ctx.arc(0,0,r,-Math.PI/2,Math.PI/2);ctx.closePath();ctx.fill();
+      ctx.strokeStyle='rgba(170,240,255,'+(.8*pk)+')';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(0,0,r,-Math.PI/2,Math.PI/2);ctx.stroke();
+      ctx.strokeStyle='rgba(170,240,255,'+(.35*pk)+')';ctx.lineWidth=1;
+      ctx.beginPath();ctx.arc(0,0,r*.62,-Math.PI/2,Math.PI/2);ctx.stroke();
+      ctx.restore();
+    }else if(C.id==='druid'){
+      /* escudo de ramas: mimbre trenzado con hojas en el borde */
+      const pk=clamp(P.parryT/.17,0,1);
+      ctx.save();ctx.translate(11,-27);
+      ctx.fillStyle='#4a3c28';ctx.beginPath();ctx.arc(0,0,8.5,0,TAU);ctx.fill();
+      ctx.save();ctx.beginPath();ctx.arc(0,0,8.5,0,TAU);ctx.clip();
+      ctx.strokeStyle='rgba(122,154,80,.55)';ctx.lineWidth=1;
+      ctx.beginPath();
+      for(let i=-6;i<=6;i+=3){ctx.moveTo(i,-9);ctx.lineTo(i+6,9);ctx.moveTo(i,9);ctx.lineTo(i+6,-9);}
+      ctx.stroke();ctx.restore();
+      ctx.strokeStyle='#5d4428';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(0,0,8.5,0,TAU);ctx.stroke();
+      ctx.strokeStyle='rgba(255,240,200,.35)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.arc(0,0,8.5,-2.6,-1.2);ctx.stroke();
+      for(const a of[-2,.2,1.9]){
+        ctx.save();ctx.translate(Math.cos(a)*8.5,Math.sin(a)*8.5);ctx.rotate(a+1.2);
+        ctx.fillStyle='#5d8a3a';
+        ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(3,-1.4,5,0);ctx.quadraticCurveTo(3,1.4,0,0);ctx.closePath();ctx.fill();
+        ctx.restore();
+      }
+      if(pk>0){
+        ctx.strokeStyle='rgba(150,255,190,'+(.5*pk)+')';ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(0,0,10+(1-pk)*10,0,TAU);ctx.stroke();
+      }
+      ctx.restore();
     }
   }
 }
 
 /* ================= tarjetas ================= */
+let HAT_ALT=false; /* sombrero alternativo del mago (control en su tarjeta) */
 const PLAYERS=[
  {id:'knight',name:'GUERRERO',en:'Warrior',role:'PV 100 · espada',cls:CLASSES[0],zoom:2.2,r:15,h:51,
   notes:'Cota de malla con anillos y brillo del peto, hombreras de acero, cinturón de cuero con hebilla; espada con fuller, guarda y pomos; pelo con trazos y sombra.',
@@ -809,6 +911,14 @@ for(const m of PLAYERS){
     c.e=e;
   };
   sel.addEventListener('change',reset);
+  if(m.id==='mage'){
+    /* control extra: variante de sombrero */
+    const lb=document.createElement('label');lb.textContent='Sombrero';
+    const s2=document.createElement('select');
+    s2.innerHTML='<option value="0">Actual (cono)</option><option value="1">Alternativa (punta curvada)</option>';
+    s2.addEventListener('change',()=>{HAT_ALT=s2.value==='1'});
+    const ctrl=card.querySelector('.ctrl');ctrl.appendChild(lb);ctrl.appendChild(s2);
+  }
   reset();
   cards.push(c);
 }
