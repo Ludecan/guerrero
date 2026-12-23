@@ -802,15 +802,56 @@ function aDrawWeapon(P){
   if(P.state==='parry'){
     if(w!=='bow'&&w!=='staff'){
       ctx.save();ctx.translate(10,-26);
-      const pg=ctx.createLinearGradient(-7,-10,7,12);
-      pg.addColorStop(0,'#9aa4b2');pg.addColorStop(1,'#5a6270');
-      ctx.fillStyle=pg;
-      ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(7,-6);ctx.lineTo(7,6);ctx.lineTo(0,12);ctx.lineTo(-7,6);ctx.lineTo(-7,-6);ctx.closePath();ctx.fill();
-      ctx.strokeStyle='rgba(20,24,30,.5)';ctx.lineWidth=.8;
-      ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(7,-6);ctx.lineTo(7,6);ctx.lineTo(0,12);ctx.lineTo(-7,6);ctx.lineTo(-7,-6);ctx.closePath();ctx.stroke();
-      ctx.fillStyle='#5a6270';ctx.beginPath();ctx.arc(0,0,3,0,TAU);ctx.fill();
-      ctx.fillStyle='rgba(255,255,255,.25)';
-      ctx.beginPath();ctx.moveTo(-5,-5);ctx.lineTo(-1,-7);ctx.lineTo(-3,8);ctx.lineTo(-5,6);ctx.closePath();ctx.fill();
+      if(C.id==='paladin'){
+        /* tower shield: placa dorada alta con cresta central */
+        const tg=ctx.createLinearGradient(-6,-14,6,14);
+        tg.addColorStop(0,'#e8d8a0');tg.addColorStop(.5,'#c8b878');tg.addColorStop(1,'#8a7a40');
+        ctx.fillStyle=tg;
+        ctx.beginPath();ctx.moveTo(-6,-12);
+        ctx.quadraticCurveTo(0,-16,6,-12);
+        ctx.lineTo(6,10);
+        ctx.quadraticCurveTo(0,14,-6,10);
+        ctx.closePath();ctx.fill();
+        ctx.strokeStyle='rgba(96,74,22,.6)';ctx.lineWidth=.9;ctx.stroke();
+        ctx.strokeStyle='rgba(96,74,22,.45)';ctx.lineWidth=.8;
+        ctx.beginPath();ctx.moveTo(0,-13.5);ctx.lineTo(0,11.5);ctx.stroke();
+        ctx.strokeStyle='rgba(255,244,190,.5)';ctx.lineWidth=.7;
+        ctx.beginPath();ctx.moveTo(-4.5,-10);ctx.lineTo(-4.5,8);ctx.stroke();
+      }else if(C.id==='thief'){
+        /* buckler: disco pequeño de acero con boss y remaches */
+        const bg2=ctx.createRadialGradient(-1.5,-1.5,.5,0,0,6);
+        bg2.addColorStop(0,'#c8d0dc');bg2.addColorStop(1,'#6a7280');
+        ctx.fillStyle=bg2;ctx.beginPath();ctx.arc(0,0,5.2,0,TAU);ctx.fill();
+        ctx.strokeStyle='rgba(20,24,30,.55)';ctx.lineWidth=.8;
+        ctx.beginPath();ctx.arc(0,0,5.2,0,TAU);ctx.stroke();
+        ctx.fillStyle='#3a3a44';ctx.beginPath();ctx.arc(0,0,1.7,0,TAU);ctx.fill();
+        ctx.fillStyle='rgba(255,255,255,.3)';
+        for(let i=0;i<4;i++){const a=i*TAU/4+.6;ctx.beginPath();ctx.arc(Math.cos(a)*3.4,Math.sin(a)*3.4,.6,0,TAU);ctx.fill();}
+      }else if(C.id==='cleric'){
+        /* heater shield de tabla clara con cruz dorada */
+        const hg3=ctx.createLinearGradient(-6,-10,6,12);
+        hg3.addColorStop(0,'#efe8da');hg3.addColorStop(1,'#b0a894');
+        ctx.fillStyle=hg3;
+        ctx.beginPath();ctx.moveTo(-6,-10);ctx.lineTo(6,-10);ctx.lineTo(6,-2);
+        ctx.quadraticCurveTo(6,8,0,12);ctx.quadraticCurveTo(-6,8,-6,-2);
+        ctx.closePath();ctx.fill();
+        ctx.strokeStyle='#c8a030';ctx.lineWidth=1;ctx.stroke();
+        ctx.fillStyle='#c8a030';
+        ctx.fillRect(-1,-7,2,9);ctx.fillRect(-3.2,-4.6,6.4,2);
+        ctx.strokeStyle='rgba(120,90,20,.5)';ctx.lineWidth=.5;
+        ctx.strokeRect(-1,-7,2,9);ctx.strokeRect(-3.2,-4.6,6.4,2);
+      }else{
+        /* guerrero: kite shield de acero con boss y brillo */
+        const pg=ctx.createLinearGradient(-7,-10,7,12);
+        pg.addColorStop(0,'#9aa4b2');pg.addColorStop(1,'#5a6270');
+        ctx.fillStyle=pg;
+        ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(7,-6);ctx.lineTo(7,6);ctx.lineTo(0,12);ctx.lineTo(-7,6);ctx.lineTo(-7,-6);ctx.closePath();ctx.fill();
+        ctx.strokeStyle='rgba(20,24,30,.5)';ctx.lineWidth=.8;
+        ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(7,-6);ctx.lineTo(7,6);ctx.lineTo(0,12);ctx.lineTo(-7,6);ctx.lineTo(-7,-6);ctx.closePath();ctx.stroke();
+        ctx.fillStyle='#5a6270';ctx.beginPath();ctx.arc(0,0,3,0,TAU);ctx.fill();
+        ctx.fillStyle='rgba(255,255,255,.25)';
+        ctx.beginPath();ctx.moveTo(-5,-5);ctx.lineTo(-1,-7);ctx.lineTo(-3,8);ctx.lineTo(-5,6);ctx.closePath();ctx.fill();
+      }
       if(P.parryT>0){
         const k=1-P.parryT/.17;
         ctx.strokeStyle='rgba(140,230,255,'+(1-k)+')';ctx.lineWidth=3;
