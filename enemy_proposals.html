@@ -821,13 +821,13 @@ function aDryad(e){
   ctx.moveTo(-4,-1);ctx.lineTo(-6,.5);ctx.moveTo(-4,-1);ctx.lineTo(-2.4,.8);
   ctx.moveTo(2,-14);ctx.quadraticCurveTo(3,-8,4,-1);
   ctx.moveTo(4,-1);ctx.lineTo(6,.5);ctx.moveTo(4,-1);ctx.lineTo(2.4,.8);ctx.stroke();
-  /* falda de hojas apuntando hacia abajo */
+  /* falda de hojas: llega hasta los muslos */
   for(let i=-2;i<=2;i++){
     ctx.save();ctx.translate(i*2.6,-13);ctx.rotate(i*.35+sway*.05);
     ctx.fillStyle=i%2?'#4a8a3c':'#5d9448';
-    ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-2,4,0,9);ctx.quadraticCurveTo(2,4,0,0);ctx.fill();
+    ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-2,2.6,0,6);ctx.quadraticCurveTo(2,2.6,0,0);ctx.fill();
     ctx.strokeStyle='rgba(30,60,20,.5)';ctx.lineWidth=.5;
-    ctx.beginPath();ctx.moveTo(0,1);ctx.lineTo(0,8);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,1);ctx.lineTo(0,5);ctx.stroke();
     ctx.restore();
   }
   /* torso femenino esbelto: cadera -> cintura -> hombros */
@@ -843,6 +843,12 @@ function aDryad(e){
   ctx.quadraticCurveTo(2.2,-19,3.4,-14);
   ctx.quadraticCurveTo(0,-12.4,-3.4,-14);
   ctx.fill();
+  /* hint de busto: volúmenes suaves en la parte superior del torso */
+  ctx.fillStyle='rgba(146,204,110,.5)';
+  ctx.beginPath();ctx.ellipse(-1.7,-24.7,1.5,1.6,0,0,TAU);ctx.moveTo(3.2,-24.7);ctx.ellipse(1.7,-24.7,1.5,1.6,0,0,TAU);ctx.fill();
+  ctx.strokeStyle='rgba(30,60,20,.35)';ctx.lineWidth=.6;
+  ctx.beginPath();ctx.arc(-1.7,-24.5,1.4,.4,Math.PI-.4);
+  ctx.moveTo(2.99,-23.95);ctx.arc(1.7,-24.5,1.4,.4,Math.PI-.4);ctx.stroke();
   /* savia luminosa en el torso (se intensifica curando) */
   ctx.strokeStyle='rgba(190,255,160,'+(heal?.95:.4+.15*Math.sin(G.t*4))+')';ctx.lineWidth=.9;
   ctx.beginPath();ctx.moveTo(-1,-15);ctx.quadraticCurveTo(-1.8,-20,-.6,-25);ctx.stroke();
@@ -983,13 +989,24 @@ function aDemon(e){
     ctx.quadraticCurveTo(s*(18+flap*4),-34-flap*8,s*(24+flap*6),-20-flap*4);
     ctx.quadraticCurveTo(s*14,-18,s*4,-16);
     ctx.closePath();ctx.fill();
-    /* dedos verticales como murcielago, hasta la mitad del ala */
-    const tops=[-28,-28.5,-24.5],bots=[-17.5,-18.5,-19.5];
+    /* dedos verticales como murcielago: sus extremos siguen los bordes de la membrana */
+    const WA=[s*4,-24],WB=[s*(18+flap*4),-34-flap*8],WC=[s*(24+flap*6),-20-flap*4],WD=[s*14,-18],WE=[s*4,-16];
+    const edgeY=(A,B,C,x)=>{const inc=C[0]>A[0];
+      for(let t=0;t<=1.001;t+=.05){
+        const qx=(1-t)*(1-t)*A[0]+2*t*(1-t)*B[0]+t*t*C[0];
+        if(inc?qx>=x:qx<=x)return (1-t)*(1-t)*A[1]+2*t*(1-t)*B[1]+t*t*C[1];
+      }
+      return C[1];
+    };
     ctx.strokeStyle='rgba(28,12,20,.8)';ctx.lineWidth=1;
     ctx.beginPath();
     for(let k=0;k<3;k++){
-      const px=s*(9+k*6);
-      ctx.moveTo(px,tops[k]-flap*3);ctx.lineTo(px,bots[k]-flap*2);
+      const rx=9+k*6;
+      if(rx>Math.abs(WC[0])-1.5)continue; /* nunca pasa la punta del ala */
+      const px=s*rx;
+      const yt=edgeY(WA,WB,WC,px)+1.2;
+      const yb=edgeY(WC,WD,WE,px)-1.2;
+      ctx.moveTo(px,yt);ctx.lineTo(px,yb);
     }
     ctx.stroke();
   }
@@ -1014,9 +1031,9 @@ function aDemon(e){
   ctx.strokeStyle='#241018';ctx.lineWidth=2;ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(-4,-36);ctx.quadraticCurveTo(-7,-39,-7.5,-43);
   ctx.moveTo(4,-36);ctx.quadraticCurveTo(7,-39,7.5,-43);ctx.stroke();
-  /* ojos */
+  /* ojos: siempre con resplandor (mas intenso en el windup) */
   ctx.fillStyle=wind?'#ffdd55':'#f80';
-  if(wind){ctx.shadowColor='#f80';ctx.shadowBlur=6}
+  ctx.shadowColor=wind?'#fd5':'#f80';ctx.shadowBlur=wind?7:4;
   ctx.beginPath();ctx.ellipse(-2.5,-33,1.5,1,0,0,TAU);ctx.moveTo(4,-33);ctx.ellipse(2.5,-33,1.5,1,0,0,TAU);ctx.fill();
   ctx.shadowBlur=0;
   /* boca */
@@ -1068,10 +1085,6 @@ function aGhost(e){
   /* boca abertura en O */
   ctx.fillStyle='rgba(30,50,70,.7)';
   ctx.beginPath();ctx.ellipse(0,-18+fl,1.6,2.4,0,0,TAU);ctx.fill();
-  /* mecha inferior independiente */
-  ctx.strokeStyle='rgba(188,214,232,.4)';ctx.lineWidth=1.5;ctx.lineCap='round';
-  ctx.beginPath();ctx.moveTo(-6,-6+fl);
-  ctx.quadraticCurveTo(-7,0+fl+Math.sin(G.t*4)*2,-5,4+fl);ctx.stroke();
 }
 function aWolf(e){const big=e.type==='wolfalpha';
   if(big)ctx.scale(1.4,1.4);
@@ -1079,7 +1092,7 @@ function aWolf(e){const big=e.type==='wolfalpha';
   const enr=!big&&e.hp<e.maxhp*.4;
   const lunge=e.state==='lunge',growl=e.state==='lungeW';
   const dk=enr?'#2e221a':'#3a2e24',md=enr?'#4a3a30':'#5a4a3a',lt=enr?'#6a5444':'#7a6854';
-  /* hombre lobo ERGUIDO: encorvado, digitigrado, con garras */
+  /* hombre lobo ERGUIDO: porte erguido con leve joroba, digitigrado, con garras */
   const lean=lunge?.3:growl?-.12:0;
   ctx.save();ctx.translate(0,-14);ctx.rotate(lean);ctx.translate(0,14);
   /* cola */
@@ -1093,15 +1106,15 @@ function aWolf(e){const big=e.type==='wolfalpha';
   ctx.moveTo(-3,-14);ctx.lineTo(-5+step*.4,-8);ctx.lineTo(-3+step*.6,-3);ctx.lineTo(-4+step*.6,0);
   ctx.moveTo(3,-14);ctx.lineTo(5-step*.4,-8);ctx.lineTo(3-step*.6,-3);ctx.lineTo(4-step*.6,0);
   ctx.stroke();
-  /* torso encorvado: grupa -> espalda jorobada -> hombros -> pecho */
+  /* torso erguido con leve joroba: grupa -> espalda -> hombros -> pecho */
   const g=ctx.createLinearGradient(0,-30,0,-10);
   g.addColorStop(0,lt);g.addColorStop(.5,md);g.addColorStop(1,dk);
   ctx.fillStyle=g;
   ctx.beginPath();
   ctx.moveTo(-6,-12);
-  ctx.quadraticCurveTo(-9,-20,-5,-25);
-  ctx.quadraticCurveTo(0,-28,5,-26);
-  ctx.quadraticCurveTo(9,-24,8,-18);
+  ctx.quadraticCurveTo(-8.5,-20.5,-4.5,-25.5);
+  ctx.quadraticCurveTo(0,-27.5,5.5,-27);
+  ctx.quadraticCurveTo(9.5,-24.5,8.5,-19);
   ctx.quadraticCurveTo(6,-12,2,-11);
   ctx.quadraticCurveTo(-2,-10,-6,-12);
   ctx.fill();
@@ -1659,12 +1672,29 @@ function aGargoyle(e){
   ctx.fillStyle='#3a3844';
   ctx.beginPath();ctx.moveTo(-5,-33);ctx.quadraticCurveTo(-9,-37,-8.5,-41);ctx.lineTo(-3.5,-35);ctx.closePath();
   ctx.moveTo(5,-33);ctx.quadraticCurveTo(9,-37,8.5,-41);ctx.lineTo(3.5,-35);ctx.closePath();ctx.fill();
-  /* ojos */
+  /* rostro airado: visor angular tipo casco (Space Marine / Iron Man) */
   const eyes=st==='perch'?'#2a2834':'#ff4030';
   ctx.fillStyle=eyes;
   if(st!=='perch'){ctx.shadowColor='#ff4030';ctx.shadowBlur=7}
-  ctx.beginPath();ctx.ellipse(-3,-28,1.7,1.3,0,0,TAU);ctx.moveTo(4.7,-28);ctx.ellipse(3,-28,1.7,1.3,0,0,TAU);ctx.fill();
+  /* rendijas angulares: puntas internas hacia abajo (ceño) */
+  ctx.beginPath();
+  ctx.moveTo(-5.2,-29.5);ctx.lineTo(-1.7,-28.3);ctx.lineTo(-1.7,-27.2);ctx.lineTo(-5,-28.3);ctx.closePath();
+  ctx.moveTo(5.2,-29.5);ctx.lineTo(1.7,-28.3);ctx.lineTo(1.7,-27.2);ctx.lineTo(5,-28.3);ctx.closePath();
+  ctx.fill();
   ctx.shadowBlur=0;
+  /* crestas superiales inclinadas hacia el centro */
+  ctx.strokeStyle='#33313c';ctx.lineWidth=1.1;ctx.lineCap='round';
+  ctx.beginPath();
+  ctx.moveTo(-5.6,-30.8);ctx.lineTo(-1.5,-29.4);
+  ctx.moveTo(5.6,-30.8);ctx.lineTo(1.5,-29.4);
+  ctx.stroke();
+  /* costura central de la placa + facetas de mejilla */
+  ctx.strokeStyle='rgba(30,28,38,.55)';ctx.lineWidth=.8;
+  ctx.beginPath();
+  ctx.moveTo(0,-32.5);ctx.lineTo(0,-25.5);
+  ctx.moveTo(-5.4,-27.6);ctx.lineTo(-3.4,-23.8);
+  ctx.moveTo(5.4,-27.6);ctx.lineTo(3.4,-23.8);
+  ctx.stroke();
   /* hocico */
   ctx.fillStyle='#484454';
   ctx.beginPath();ctx.moveTo(-2.5,-25);ctx.lineTo(2.5,-25);ctx.lineTo(0,-22.5);ctx.closePath();ctx.fill();
@@ -2060,7 +2090,7 @@ const ENEMIES=[
   before:bBoar,after:aBoar,
   states:[['Caminar',e=>e.state='walk'],['Aranca (windup)',e=>{e.state='chargeW';e.t=.2}],['Embestida',e=>e.state='charge'],['Agotado',e=>e.state='tired']]},
  {id:'dryad',name:'Dríade',en:'Dryad',zone:'bosque susurrante',zoom:2.8,r:15,
-  notes:'Figura femenina esbelta de cuerpo vegetal: torso y brazos de rama verde, falda y corona de hojas, savia luminosa.',
+  notes:'Figura femenina esbelta con busto sutil: torso y brazos de rama verde, falda de hojas a la altura de los muslos, corona de hojas y savia luminosa.',
   before:bDryad,after:aDryad,
   states:[['Reposo',e=>{}],['Curando',e=>{e.healT=1}]]},
  {id:'mother',name:'Araña madre',en:'Spider Mother',zone:'bosque susurrante (mini)',zoom:2.1,r:26,type:'mother',
@@ -2076,15 +2106,15 @@ const ENEMIES=[
   before:bSpore,after:aSpore,
   states:[['Pulso',e=>{}]]},
  {id:'demon',name:'Demonio',en:'Demon',zone:'bosque · aldea',zoom:2.8,r:17,
-  notes:'Alas de murcielago con dedos verticales hasta media ala, cola con punta de flecha y cuernos curvos; sin brasas en el pecho.',
+  notes:'Alas de murcielago con dedos verticales que siguen la membrana, ojos con resplandor, cola con punta de flecha y cuernos curvos; sin brasas en el pecho.',
   before:bDemon,after:aDemon,
   states:[['Flotar',e=>e.state='hover'],['Fireball (wind)',e=>{e.state='wind';e.t=.2}]]},
  {id:'ghost',name:'Fantasma',en:'Ghost',zone:'bosque profundo · ciudadela',zoom:2.8,r:14,
-  notes:'Velos apilados que se disuelven hacia abajo, cuencas con brillo interno y mecha independiente.',
+  notes:'Velos apilados que se disuelven hacia abajo y cuencas con brillo interno; sin la mecha suelta de antes.',
   before:bGhost,after:aGhost,
   states:[['Flotar',e=>{}]]},
  {id:'wolf',name:'Hombre lobo',en:'Wolfman',zone:'bosque profundo · muralla',zoom:2.6,r:16,
-  notes:'Hombre lobo erguido: torso encorvado, piernas digitigradas, garras y hocico con colmillos; furia <40% en rojizo.',
+  notes:'Hombre lobo erguido con leve joroba: piernas digitigradas, garras y hocico con colmillos; furia <40% en rojizo.',
   before:bWolf,after:aWolf,
   states:[['acecho (stalk)',e=>e.state='stalk'],['Gruñido (wind)',e=>e.state='lungeW'],['Embestida',e=>e.state='lunge'],['Enfurecido',e=>{e.state='stalk';e.hp=e.maxhp*.3}]]},
  {id:'wolfalpha',name:'Lobo Alfa',en:'Alpha Wolf',zone:'bosque moribundo (mini)',zoom:2.0,r:22,type:'wolfalpha',
@@ -2124,7 +2154,7 @@ const ENEMIES=[
   before:bCatapult,after:aCatapult,
   states:[['Reposo',e=>e.state='idle'],['Puntería',e=>{e.state='aim';e.t=.4;e.tx=55;e.ty=-25}]]},
  {id:'gargoyle',name:'Gárgola',en:'Gargoyle',zone:'ciudadela negra',zoom:2.6,r:16,
-  notes:'Alas plegadas con dedos verticales, cuernos y musgo; sin vetas en la cara; frágil muestra trozos rotos.',
+  notes:'Alas plegadas con dedos verticales, cuernos y musgo; rostro airado angular tipo visor con ojos que arden; frágil muestra trozos rotos.',
   before:bGargoyle,after:aGargoyle,
   states:[['Emboscada (perch)',e=>e.state='perch'],['Despierta',e=>e.state='awake'],['Escupe',e=>e.state='spit'],['Frágil',e=>e.state='brittle']]},
  {id:'dragon',name:'Dragón',en:'Dragon',zone:'cementerio (mini)',zoom:1.4,r:36,
