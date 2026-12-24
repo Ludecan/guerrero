@@ -16,6 +16,7 @@ node_modules/
 
 # Versiones experimentales
 claude/
+.claude/
 
 # Skills from skills-marketplace
 /.agents/skills/
