@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.17 (build v0.9.11)
+> Game Design Document · versión 1.18 (build v0.9.12)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -286,7 +286,7 @@ permanecen donde ocurrió el golpe.
 | **Dríade** | 30 | 4 | **Sanadora**: huye de ti y **cura a aliados a <90 px** (4 PV/s, motas verdes); prioridad de fuego | bosque susurrante (3100, 4000) |
 | **Araña madre** (mini) | 95 | 12 + veneno 3 s | Idem escala 1.7×; barra de mini-jefe | bosque susurrante (x≈4500) |
 | **Puma de las sombras** | 32 | 16 | **Sigilo** (alpha 0.12): acecha y **salta al acecho** (agachón visible 0.5 s); tras el salto queda **expuesto** 2.5 s | bosque profundo (6200, 7100) |
-| **Esporador** | 24 | 8 + veneno 1 s | Hongo lento; **al morir suelta una nube de veneno** (radio 62, 5 s, deriva) | bosque moribundo (8150, 9800) |
+| **Esporador** | 24 | 8 + veneno 1 s | Hongo lento; **al morir suelta una nube de veneno** (radio 77.5, 3.75 s, deriva; el anillo de aviso tarda **0.675 s** en madurar a nube — v0.9.12: +35 % de telegrafía, −25 % de duración, +25 % de radio para dar margen a los melee) | bosque moribundo (8150, 9800) |
 | **Demonio** | 34 | 12 | Vuela (z≈26), mantiene distancia 220, fireball telegrafiado, picado ocasional | bosque-aldea |
 | **Fantasma** | 18 | 8 contacto | Flota y atraviesa a otros (no separación); lento, inexorable | bosque profundo-ciudadela |
 | **Hombre lobo** | 30 | 12 | Orbita a ~170 px, embestida (windup 0.35 s); **enfurece <40 %** (vel ×1.35, cd menor) | bosque profundo-muralla |
@@ -754,3 +754,11 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   (2) **ENTER también confirma**, además de Z y X. Suite headless verde con 6 aserciones
   nuevas (bloqueo de apertura, rechazo con rebloqueo, confirmación tras expirar, reinicio por
   navegación, ENTER, y el test de navegación v0.9.9 actualizado al nuevo bloqueo).
+- **v0.9.12** — **Margen contra el veneno del esporador** (playtest: la nube que sueltan al
+  morir era difícil de esquivar para las clases melee, que están pegadas al hongo). La nube de
+  veneno pasa a **tardar 35 % más en aparecer** tras la muerte (anillo de aviso 0.5 → 0.675 s;
+  durante el aviso solo se dibuja el anillo, la nube madura después), **durar 25 % menos**
+  (vida 5 → 3.75 s) y **ser 25 % más ancha** (radio 62 → 77.5): más tiempo para reaccionar y
+  menos ventana atrapado, a cambio de una zona visualmente más clara (§6). Deriva hacia el
+  jugador (`track:20`) y daño por tick sin cambios. Suite headless verde con 3 aserciones
+  nuevas.

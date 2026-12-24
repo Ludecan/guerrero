@@ -445,6 +445,17 @@ console.log('== v0.9.11: bloqueo anti-mash de 0.2 s + ENTER ==');
   G.state='play';
 }
 
+console.log('== v0.9.12: la nube de veneno del esporador ==');
+{
+  G.clsIdx=0;resetGame();
+  const s=addEnemy('spore',G.p.x+100,G.p.y);
+  killEnemy(s);
+  const c=G.clouds[G.clouds.length-1];
+  ok(c.warn===.675,'el veneno tarda 35% más en aparecer (warn .5 → .675)');
+  ok(c.life===3.75&&c.max===3.75,'la nube dura 25% menos (5 → 3.75)');
+  ok(c.r===77.5,'la nube es 25% más ancha (62 → 77.5)');
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;

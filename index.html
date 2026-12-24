@@ -325,13 +325,16 @@ function damageEnemy(e,dmg,kb,def){
   addHitstop(def&&def.heavy?.09:.05);addShake(def.shake);
   if(def&&def.heavy)S.heavy();else S.hit();
   if(e.hp<=0)killEnemy(e)}
+/** Muere un enemigo: drops (gemas, pociones, cofres), efectos por tipo y secuencia de victoria. */
 function killEnemy(e){
   if(e.type==='boss'){dropChest(e.x,e.y);bossDefeat();return}
   e.state='die';e.t=0;G.kills++;S.die();
   burst(e.x,e.y-(e.z||0),14,e.type==='demon'?'#f70':'#9ab',180);
   if(G.miniB===e)G.miniB=null;
   if(e.type==='spore'){
-    G.clouds.push({x:e.x,y:e.y,r:62,type:'poison',life:5,max:5,t:0,warn:.5,track:20,dmg:6,tick:0});
+    /* v0.9.12: el veneno tarda 35% más en aparecer (warn .675), dura 25% menos (3.75)
+       y es 25% más ancho (77.5): playtest pedía más margen para los melee */
+    G.clouds.push({x:e.x,y:e.y,r:77.5,type:'poison',life:3.75,max:3.75,t:0,warn:.675,track:20,dmg:6,tick:0});
     S.poison();
   }
   if(e.type==='dragon')dropGem(e.x,e.y,2,6);
