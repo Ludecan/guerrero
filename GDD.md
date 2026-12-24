@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.19 (build v0.9.13)
+> Game Design Document · versión 1.21 (build v0.9.15)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -39,7 +39,7 @@ te da el poder (o la habilidad) que tú elijas.
 | Arte | 100 % procedural (shapes/gradientes en canvas), paleta por zona con blend en fronteras; ciclo de luz por zona (`dark`/`mist`): sol↔luna, estrellas, nubes y niebla según la oscuridad |
 | Audio | WebAudio procedural: SFX por síntesis + música secuenciada (loop ambiental / modo jefe) |
 | Persistencia | Ninguna (sesión única); reinicio con `R` |
-| Entrada | Teclado (WASD/flechas + Z X ESPACIO SHIFT V) y clic en tarjetas de nivel |
+| Entrada | Teclado (WASD/flechas + Z X ESPACIO C V) y clic en tarjetas de nivel |
 | Auto-pausa | Al perder foco la pestaña/ventana durante `play` (`visibilitychange`) |
 
 ---
@@ -51,14 +51,15 @@ te da el poder (o la habilidad) que tú elijas.
 | Mover (8 direcciones) | ← ↑ → ↓ / WASD |
 | Ataque débil (combo ×3) | Z / J |
 | Golpe fuerte | X / K |
-| Salto | ESPACIO / C |
-| Dash / esquiva (i-frames) | SHIFT / L |
+| Salto | ESPACIO |
+| Dash / esquiva (salto hacia atrás, i-frames) | C (alias: L / SHIFT) |
 | Parry | V |
 | Elegir mejora | ← → / WASD + Z/X/ENTER · 1 / 2 / 3 · clic |
 | Elegir clase (título) | ← → o 1-7 |
 | Pausa | P / ESC |
 | Silencio | M |
-| Reiniciar (over/win) | R / ENTER |
+| Reintentar con la misma clase (muerte/victoria) | ENTER |
+| Volver al menú principal | R (en muerte/victoria) · botón de la pantalla de pausa |
 
 ---
 
@@ -96,8 +97,12 @@ Tres pasos encadenables (buffer de input dentro de la animación):
 - El daño físico escala con **Filo** (`dmg`); el multiplicador también aplica a habilidades.
 
 ### 4.2 Dash / esquiva
-0.16 s de impulso (680 px/s horizontal, 430 vertical), i-frames 0.26 s, cooldown 0.85 s.
-Permite cancelar la recover de un ataque.
+**v0.9.14: la esquiva es un salto hacia atrás** (playtest: se lanzaba hacia donde miraba).
+Tecla **C** — antes un alias redundante de salto (ESPACIO es el único salto); L y SHIFT siguen
+de alias. El personaje **salta hacia atrás** (contrario al facing, 680 px/s durante 0.16 s)
+**sin girarse** (el facing se mantiene: mira al enemigo mientras retrocede), con un hop pequeño
+(vz 220, ápice ~25 px) e **i-frames 0.26 s** — es un paso de evasión. Cooldown 0.85 s.
+Permite cancelar la recover de un ataque; en el aire también funciona (sin hop adicional).
 
 ### 4.3 Parry (núcleo identidad — "tipo Absolum")
 - Ventana activa **0.34 s** (×`pw`; v0.9.7: el doble de los 0.17 s originales — el parry era
@@ -778,3 +783,25 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   (5) **Flecha astral −15 % de cadencia**: cd ×1.15 en todos los niveles (1.35→1.55 s en
   nv1 … 0.6→0.69 s en nv4), texto de carta actualizado (§5.4). Suite headless verde con
   11 aserciones nuevas (doble candado, DK, cd de flecha, hiperalmadura en los dos casos).
+- **v0.9.14** — **La esquiva es un salto hacia atrás, con tecla C** (playtest: el jugador no
+  sabía que SHIFT/L ya hacían dash; en su entorno SHIFT no responde —probablemente el webview
+  de la app devora modificadoras sueltas— y L sí). (1) **C pasa a ser la tecla de dash**:
+  antes era un alias redundante de salto (ESPACIO queda como único salto); L y SHIFT siguen
+  de alias en el KEYMAP, pero la UI (HUD, título, pausa) ahora documenta **C**. (2)
+  **Comportamiento nuevo: salto hacia atrás** — antes el dash se lanzaba hacia la dirección
+  pulsada (o el facing sin input); ahora el personaje **retrocede en contra de su facing**
+  (680 px/s · 0.16 s ≈ 109 px) **sin girarse** (mira al enemigo mientras esquiva), con un
+  **hop pequeño** (vz 220, ápice ~25 px; la gravedad común hace el arco y el aterrizaje con
+  polvo/sonido) e **i-frames 0.26 s** — un paso de evasión (§4.2). Cooldown 0.85 s sin
+  cambios; sigue cancelando la recover de un ataque; en el aire también funciona (sin hop
+  adicional). Suite headless verde con 10 aserciones nuevas (KEYMAP, hacia atrás, facing,
+  hop, i-frames/cd, sin hop en el aire).
+- **v0.9.15** — **Rutas de salida: R vuelve al menú y botón en la pausa** (playtest: tras
+  morir, el jugador quería cambiar de clase, pero R reiniciaba con la misma). (1) **R en la
+  pantalla de muerte/victoria → menú principal** (`goTitle()`: resetea la run y deja el
+  escenario como en el arranque — sin jugador y en silencio; la clase seleccionada se
+  conserva); **ENTER sigue reintentando** con la misma clase, y el texto parpadeante de
+  ambas pantallas ahora lo dice. (2) **Botón en la pantalla de pausa** («VOLVER AL MENÚ
+  PRINCIPAL», 320×44 con marco dorado; hit-test `G.pauseBtn` en el handler de clic que ya
+  existía para las cartas). Suite headless verde con 7 aserciones nuevas (R desde
+  muerte/victoria, ENTER, escenario de goTitle, conservación de clase, botón de pausa).

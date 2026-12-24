@@ -496,6 +496,59 @@ console.log('== v0.9.13: apertura 0.5 s · DK ×2 · flecha −15 % · dragón c
   ok(d.state==='stagger','a3 sí aturde al dragón en fly (la ventana de reacción existe)');
 }
 
+console.log('== v0.9.14: la esquiva es un salto hacia atrás con C ==');
+{
+  ok(KEYMAP.KeyC==='dash','C es la tecla de dash (ya no es salto)');
+  ok(KEYMAP.Space==='jump','ESPACIO sigue siendo el salto');
+  ok(KEYMAP.KeyL==='dash'&&KEYMAP.ShiftLeft==='dash','L y SHIFT siguen de alias');
+}
+{
+  G.clsIdx=0;resetGame();
+  const P=G.p;P.facing=1;P.z=0;P.vz=0;P.dashCd=0;
+  startDash();
+  ok(P.state==='dash','el dash arranca');
+  ok(P.dashVx===-680&&P.dashVy===0,'se lanza hacia atrás (contrario al facing), sin componente vertical');
+  ok(P.facing===1,'el facing se mantiene (no gira al retroceder)');
+  ok(P.vz===220&&P.z===.01,'hop pequeño al despegar (vz 220)');
+  ok(Math.abs(P.invuln-.26)<1e-9&&Math.abs(P.dashCd-.85)<1e-9,'i-frames 0.26 s + cooldown 0.85 s');
+}
+{
+  G.clsIdx=0;resetGame();
+  const P=G.p;P.facing=-1;P.z=30;P.vz=50;P.dashCd=0;
+  startDash();
+  ok(P.dashVx===680,'facing -1 → hacia atrás es +680');
+  ok(P.z===30&&P.vz===50,'en el aire: sin hop (z/vz no se alteran)');
+}
+
+console.log('== v0.9.15: R vuelve al menú y botón de pausa ==');
+{
+  G.clsIdx=0;resetGame();
+  G.state='over';
+  pressed.restart=true;handleGlobalKeys();delete pressed.restart;
+  ok(G.state==='title','R en la pantalla de muerte → menú principal');
+  ok(G.p===null,'goTitle deja el escenario como en el arranque (p:null)');
+}
+{
+  G.clsIdx=3;resetGame();
+  G.state='win';
+  pressed.restart=true;handleGlobalKeys();delete pressed.restart;
+  ok(G.state==='title','R en la pantalla de victoria → menú');
+  ok(G.clsIdx===3,'goTitle conserva la clase seleccionada');
+}
+{
+  G.clsIdx=0;resetGame();
+  G.state='over';
+  pressed.start=true;handleGlobalKeys();delete pressed.start;
+  ok(G.state==='play','ENTER en la muerte sigue reintentando (resetGame)');
+}
+{
+  G.clsIdx=0;resetGame();G.state='pause';
+  drawPause();
+  ok(G.pauseBtn&&G.pauseBtn.w>0&&G.pauseBtn.h>0,'la pausa pinta el botón de menú (G.pauseBtn)');
+  goTitle();
+  ok(G.state==='title','goTitle desde la pausa → menú');
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;

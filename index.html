@@ -53,18 +53,24 @@ function shade(hex,k){
 /* ---------- input ---------- */
 const keys={},pressed={};
 const KEYMAP={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
-KeyZ:'atkL',KeyJ:'atkL',KeyX:'atkH',KeyK:'atkH',Space:'jump',KeyC:'jump',ShiftLeft:'dash',ShiftRight:'dash',KeyL:'dash',
+KeyZ:'atkL',KeyJ:'atkL',KeyX:'atkH',KeyK:'atkH',Space:'jump',KeyC:'dash',ShiftLeft:'dash',ShiftRight:'dash',KeyL:'dash',
 KeyV:'parry',Enter:'start',KeyR:'restart',KeyM:'mute',KeyP:'pause',Escape:'pause',
 Digit1:'k1',Digit2:'k2',Digit3:'k3',Digit4:'k4',Digit5:'k5',Digit6:'k6',Digit7:'k7'};
 addEventListener('keydown',e=>{const k=KEYMAP[e.code];if(k){if(!e.repeat)pressed[k]=true;keys[k]=true;initAudio();e.preventDefault()}});
 addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)keys[k]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 cv.addEventListener('click',e=>{
-  if(G.state!=='levelup'||!G.cardRects||G.lvLock>0||G.lvShow>0)return;
   const r=cv.getBoundingClientRect();
   const mx=(e.clientX-r.left)/r.width*W,my=(e.clientY-r.top)/r.height*H;
-  for(let i=0;i<G.cardRects.length;i++){const c=G.cardRects[i];
-    if(mx>=c.x&&mx<=c.x+c.w&&my>=c.y&&my<=c.y+c.h){pickUpgrade(i);break}}
+  if(G.state==='levelup'){
+    if(!G.cardRects||G.lvLock>0||G.lvShow>0)return;
+    for(let i=0;i<G.cardRects.length;i++){const c=G.cardRects[i];
+      if(mx>=c.x&&mx<=c.x+c.w&&my>=c.y&&my<=c.y+c.h){pickUpgrade(i);break}}
+  }else if(G.state==='pause'&&G.pauseBtn){
+    /* v0.9.15: el botón de la pausa vuelve al menú principal */
+    const b=G.pauseBtn;
+    if(mx>=b.x&&mx<=b.x+b.w&&my>=b.y&&my<=b.y+b.h)goTitle();
+  }
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.state==='play')G.state='pause'});
 
@@ -173,7 +179,7 @@ const DECOS=[];
 const G={state:'title',t:0,camX:0,shake:0,hitstop:0,slowmo:0,kills:0,parries:0,playT:0,endT:0,
   zone:-1,zonePend:null,camLock:null,hurtFlash:0,comboHits:0,comboT:0,banner:null,tut:9,bossStarted:false,boss:null,
   enemies:[],proj:[],clouds:[],pickups:[],parts:[],texts:[],eid:0,p:null,
-  gems:[],fx:[],xp:0,lvl:1,pending:0,cards:null,cardRects:null,cardSel:0,lvLock:0,lvShow:0,miniB:null,orbA:0,clsIdx:0,
+  gems:[],fx:[],xp:0,lvl:1,pending:0,cards:null,cardRects:null,pauseBtn:null,cardSel:0,lvLock:0,lvShow:0,miniB:null,orbA:0,clsIdx:0,
   abT:{ray:2,nova:3,ice:3,arrow:2,aura:0},
   weather:{type:'clear',t:0,dur:0},wparts:[],castleT:0,flashT:0};
 /* v0.9.10: arbitra el juice por frame — de todos los golpes de cámara y hitstops que un
@@ -264,10 +270,11 @@ function newPlayer(){const c=CLASSES[G.clsIdx]||CLASSES[0];
 function startAttack(name){const P=G.p;const def=P.defs[name];
   P.state='attack';P.t=0;P.atk=name;P.atkHits=new Set();P.nextAtk=null;P.atkFired=false;
   if(!def||def.melee!==0)S.swing()}
-function startDash(dx,dy){const P=G.p;let ax=dx,ay=dy*.7;
-  if(!ax&&!ay){ax=P.facing;ay=0}
-  const l=Math.hypot(ax,ay);
-  P.state='dash';P.t=0;P.dashVx=ax/l*680;P.dashVy=ay/l*430;P.dashCd=.85;
+/** v0.9.14: la esquiva es un salto hacia atrás sin girar al personaje, con i-frames.
+    Tecla C (L y SHIFT siguen de alias). */
+function startDash(){const P=G.p;
+  P.state='dash';P.t=0;P.dashVx=-P.facing*680;P.dashVy=0;P.dashCd=.85;
+  if(P.z===0){P.vz=220;P.z=.01} /* hop: el arco cae por la gravedad común (z>0) */
   P.invuln=Math.max(P.invuln,.26);S.dash();dust(P.x,P.y,5)}
 /** Aplica daño enemigo al jugador con i-frames, knockback, estados y muerte. */
 function hurtPlayer(dmg,srcX,o={}){const P=G.p;
@@ -391,7 +398,7 @@ function updatePlayer(dt){const P=G.p;
     P.state=(dx||dy)?'run':'idle';
     if(dx||dy)P.anim+=dt;else P.anim=0;
     if(pressed.jump&&P.z===0&&P.rootT<=0){P.vz=345;P.z=.01;S.jump();dust(P.x,P.y,6)}
-    if(pressed.dash&&P.dashCd<=0&&P.rootT<=0)startDash(dx,dy);
+    if(pressed.dash&&P.dashCd<=0&&P.rootT<=0)startDash();
     else if(pressed.parry&&P.parryCd<=0){P.state='parry';P.t=0;P.parryCd=.75*P.st.pc;P.parryT=PARRY_WIN*P.st.pw;noise(.08,.05,'highpass',2000,4000)}
     else if(pressed.atkL)startAttack(P.z>0?'air':COMBO[Math.min(P.combo,2)]);
     else if(pressed.atkH){
@@ -414,7 +421,7 @@ function updatePlayer(dt){const P=G.p;
     if(def.fire&&!P.atkFired&&P.t>=def.wind){P.atkFired=true;CLASS_FIRE[def.fire](P,def)}
     if(def.melee!==0&&P.t>=def.wind&&P.t<=def.wind+def.act)playerHits(def);
     if(pressed.atkL&&P.atk!=='air'&&P.t>=def.wind)P.nextAtk=(P.combo+1)%3;
-    if(pressed.dash&&P.dashCd<=0&&P.t>def.wind&&P.rootT<=0){startDash(dx,dy);return}
+    if(pressed.dash&&P.dashCd<=0&&P.t>def.wind&&P.rootT<=0){startDash();return}
     if(P.t>=def.wind+def.act+def.rec){
       if(P.nextAtk!=null){P.combo=P.nextAtk;startAttack(COMBO[P.combo])}
       else{P.state='idle';P.combo=0;P.t=0}
@@ -1892,10 +1899,18 @@ function handleGlobalKeys(){
     if(pressed.start)resetGame();
     return;
   }
-  if((G.state==='over'||G.state==='win')&&(pressed.restart||pressed.start))resetGame();
+  if(G.state==='over'||G.state==='win'){
+    /* v0.9.15: R vuelve al menú principal (para cambiar de clase); ENTER reintenta con la
+       misma clase */
+    if(pressed.restart)goTitle();
+    else if(pressed.start)resetGame();
+  }
   else if(G.state==='play'&&pressed.pause)G.state='pause';
   else if(G.state==='pause'&&pressed.pause)G.state='play';
 }
+/** v0.9.15: vuelve al menú principal desde la pausa o la pantalla final. Resetea la run
+    y deja el escenario como en el arranque (sin jugador, en silencio). */
+function goTitle(){resetGame();G.state='title';G.p=null;G.banner=null;Music.stop()}
 /* ---------- bucle principal ---------- */
 let last=performance.now(),drawErrLogged=false;
 /** Bucle principal rAF: dt con hitstop/slow-mo, update y draw con red de seguridad de contexto. */
@@ -4563,10 +4578,11 @@ function drawHUD(){const P=G.p;if(!P)return;
     ctx.globalAlpha=clamp(G.tut/2,0,1)*.8;
     ctx.font='12px monospace';ctx.fillStyle='#cfd6e0';
     ctx.textAlign='center';
-    ctx.fillText('Z: ataque (combo x3) · X: fuerte · ESPACIO: salto · SHIFT: esquiva · V: parry',W/2,H-14);
+    ctx.fillText('Z: ataque (combo x3) · X: fuerte · ESPACIO: salto · C: esquiva · V: parry',W/2,H-14);
     ctx.textAlign='left';ctx.globalAlpha=1;
   }
 }
+/** Pantalla de título: logo, selección de clase y línea de controles. */
 function drawTitle(){
   ctx.fillStyle='rgba(5,5,12,.55)';ctx.fillRect(0,0,W,H);
   ctx.textAlign='center';
@@ -4611,10 +4627,11 @@ function drawTitle(){
   }
   ctx.font='11px monospace';
   ctx.fillStyle='rgba(200,210,225,.7)';
-  ctx.fillText('Mover: ←↑→↓ / WASD    Z: ataque    X: fuerte    ESPACIO: salto    SHIFT: esquiva    V: parry',W/2,490);
+  ctx.fillText('Mover: ←↑→↓ / WASD    Z: ataque    X: fuerte    ESPACIO: salto    C: esquiva    V: parry',W/2,490);
   ctx.fillText('P: pausa    M: silencio    R: reiniciar',W/2,508);
   ctx.textAlign='left';
 }
+/** Pantalla de derrota: stats de la run y prompt de menú/reintento. */
 function drawOver(){
   ctx.fillStyle='rgba(10,0,0,.6)';ctx.fillRect(0,0,W,H);
   ctx.textAlign='center';
@@ -4628,10 +4645,11 @@ function drawOver(){
   ctx.fillText('El necromante ríe desde su torre...',W/2,280);
   if(Math.floor(G.t*1.6)%2===0){
     ctx.font='bold 16px monospace';ctx.fillStyle='#fff';
-    ctx.fillText('PULSA R PARA INTARLO DE NUEVO',W/2,340);
+    ctx.fillText('PULSA R PARA VOLVER AL MENÚ · ENTER PARA REINTENTAR',W/2,340);
   }
   ctx.textAlign='left';
 }
+/** Pantalla de victoria: stats de la run y prompt de menú/reintento. */
 function drawWin(){
   ctx.fillStyle='rgba(8,5,15,.6)';ctx.fillRect(0,0,W,H);
   ctx.textAlign='center';
@@ -4647,10 +4665,11 @@ function drawWin(){
   ctx.fillText('Clase: '+CLASSES[G.clsIdx].name+'   Bajas: '+G.kills+'   Parrys: '+G.parries+'   Tiempo: '+fmtTime(G.endT),W/2,260);
   if(Math.floor(G.t*1.6)%2===0){
     ctx.font='bold 16px monospace';ctx.fillStyle='#fff';
-    ctx.fillText('PULSA R PARA VOLVER A JUGAR',W/2,330);
+    ctx.fillText('PULSA R PARA VOLVER AL MENÚ · ENTER PARA JUGAR DE NUEVO',W/2,330);
   }
   ctx.textAlign='left';
 }
+/** Pantalla de pausa: recordatorio de controles y botón para volver al menú principal. */
 function drawPause(){
   ctx.fillStyle='rgba(0,0,10,.55)';ctx.fillRect(0,0,W,H);
   ctx.textAlign='center';
@@ -4658,8 +4677,15 @@ function drawPause(){
   ctx.fillStyle='#e8dcc0';
   ctx.fillText('PAUSA',W/2,200);
   ctx.font='13px monospace';ctx.fillStyle='#cfd6e0';
-  ctx.fillText('Z/J: ataque · X/K: fuerte · ESPACIO: salto · SHIFT/L: esquiva',W/2,250);
+  ctx.fillText('Z/J: ataque · X/K: fuerte · ESPACIO: salto · C: esquiva',W/2,250);
   ctx.fillText('V: parry · P: continuar · M: silencio',W/2,272);
+  /* v0.9.15: botón clicable para volver al menú principal */
+  const bw=320,bh=44,bx=W/2-bw/2,by=308;
+  G.pauseBtn={x:bx,y:by,w:bw,h:bh};
+  ctx.fillStyle='rgba(20,22,34,.85)';rr(bx,by,bw,bh,8);ctx.fill();
+  ctx.strokeStyle='rgba(255,215,106,.75)';ctx.lineWidth=2;rr(bx,by,bw,bh,8);ctx.stroke();
+  ctx.font='bold 15px Georgia,serif';ctx.fillStyle='#ffd76a';
+  ctx.fillText('VOLVER AL MENÚ PRINCIPAL',W/2,by+bh/2+5);
   ctx.textAlign='left';
 }
 /** Parte un texto en líneas que caben en maxW px con la fuente activa del contexto. */
