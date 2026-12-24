@@ -1233,7 +1233,7 @@ function updWight(e,dt,P){
     burst(e.x,e.y-20,4,'#6f6',80);
   }
 }
-/** IA del portador de la lámpara: mantiene distancia y su burst marca al jugador (+30 % daño). */
+/** IA del portador de la lámpara: mantiene distancia, su burst marca y deja el farol recuperándose. */
 function updLantern(e,dt,P){
   const sp=EDEF.lantern.speed*(e.slow>0?.5:1);
   e.ph+=dt*5;
@@ -1248,14 +1248,23 @@ function updLantern(e,dt,P){
   }else if(e.state==='raise'){
     e.t-=dt;
     if(e.t<=0){
-      G.fx.push({k:'nova',x:e.x,y:e.y,r:150,t:.35,max:.35,c:'255,80,60'});
+      /* v0.9.16: el anillo visual casa con el hit real (202): antes el daño
+         alcanzaba 52 px más allá de lo dibujado y el burst parecía aleatorio */
+      G.fx.push({k:'nova',x:e.x,y:e.y,r:202,t:.35,max:.35,c:'255,80,60'});
       noise(.2,.14,'bandpass',500,900);
       if(d<202&&P.invuln<=0&&P.state!=='dead'){
         if(P.parryT>0)doParry(e);
         else hurtPlayer(EDEF.lantern.dmg,e.x,{mark:3.5});
       }
-      e.state='walk';e.atkCd=2.6;
+      /* v0.9.16: tras el burst el farol se recupera 1 s: el portador no se mueve
+         ni ataca (cue: la llama se apaga) y el cd queda en 3.2 — ventana de
+         castigo para el melee, que antes solo tenía la persecución contra un kiter */
+      e.state='recover';e.t=1;e.atkCd=3.2;
     }
+  }else if(e.state==='recover'){
+    e.t-=dt;e.atkCd-=dt;
+    e.y+=Math.sin(e.ph*2)*8*dt;
+    if(e.t<=0)e.state='walk';
   }
 }
 function updCatapult(e,dt,P){
@@ -4204,14 +4213,16 @@ function drawWight(e){
   ctx.beginPath();ctx.moveTo(13,-17);ctx.lineTo(15,-15);ctx.moveTo(13,-17);ctx.lineTo(14.5,-16.5);ctx.stroke();
   ctx.restore();
 }
+/** Dibuja al portador de la lámpara: túnica, capucha y farol con llama viva, cargando o apagada. */
 function drawLantern(e){
   ctx.scale(e.facing,1);
-  const raise=e.state==='raise',k=raise?clamp(1-e.t/.45,0,1):0;
+  const raise=e.state==='raise',rec=e.state==='recover',k=raise?clamp(1-e.t/.45,0,1):0;
   const lx=12,ly=lerp(-16,-40,k);
-  /* resplandor del farol */
-  const g=ctx.createRadialGradient(lx,ly,2,lx,ly,raise?30:18);
-  g.addColorStop(0,'rgba(255,190,90,'+(raise?.8:.5)+')');g.addColorStop(1,'rgba(255,120,40,0)');
-  ctx.fillStyle=g;ctx.beginPath();ctx.arc(lx,ly,raise?30:18,0,TAU);ctx.fill();
+  /* resplandor del farol: se apaga mientras se recupera tras el burst (cue de ventana) */
+  const glow=rec?9:raise?30:18,ga=rec?.15:raise?.8:.5;
+  const g=ctx.createRadialGradient(lx,ly,2,lx,ly,glow);
+  g.addColorStop(0,'rgba(255,190,90,'+ga+')');g.addColorStop(1,'rgba(255,120,40,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(lx,ly,glow,0,TAU);ctx.fill();
   /* túnica con pliegues: gradiente + trazos */
   const g2=ctx.createLinearGradient(-8,0,8,0);
   g2.addColorStop(0,'#1a1626');g2.addColorStop(.5,'#262234');g2.addColorStop(1,'#1c1828');
@@ -4240,11 +4251,11 @@ function drawLantern(e){
   /* farol: estructura de metal + cristal + llama */
   ctx.fillStyle='#3a3020';
   ctx.beginPath();ctx.moveTo(lx-4,ly-5);ctx.lineTo(lx+4,ly-5);ctx.lineTo(lx+3,ly+5);ctx.lineTo(lx-3,ly+5);ctx.closePath();ctx.fill();
-  ctx.fillStyle=raise?'#ffdf80':'#ffb84e';
+  ctx.fillStyle=rec?'#6e5228':raise?'#ffdf80':'#ffb84e';
   ctx.fillRect(lx-2.5,ly-3,5,6);
-  /* llama interior */
-  ctx.fillStyle='#fff0c0';
-  ctx.beginPath();ctx.ellipse(lx,ly+.5,1.2,2+Math.sin(G.t*9)*.5,0,0,TAU);ctx.fill();
+  /* llama interior: durante la recuperación se encoge y se apaga (cue) */
+  ctx.fillStyle=rec?'#b08850':'#fff0c0';
+  ctx.beginPath();ctx.ellipse(lx,ly+.5,1.2,rec?.7:2+Math.sin(G.t*9)*.5,0,0,TAU);ctx.fill();
   /* aro y asa */
   ctx.strokeStyle='#5d4c30';ctx.lineWidth=1;
   ctx.strokeRect(lx-4,ly-5,8,10);
