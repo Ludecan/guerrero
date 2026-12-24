@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.11 (build v0.9.5)
+> Game Design Document · versión 1.17 (build v0.9.11)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -54,7 +54,7 @@ te da el poder (o la habilidad) que tú elijas.
 | Salto | ESPACIO / C |
 | Dash / esquiva (i-frames) | SHIFT / L |
 | Parry | V |
-| Elegir mejora | 1 / 2 / 3 o clic |
+| Elegir mejora | ← → / WASD + Z/X/ENTER · 1 / 2 / 3 · clic |
 | Elegir clase (título) | ← → o 1-7 |
 | Pausa | P / ESC |
 | Silencio | M |
@@ -74,11 +74,19 @@ Tres pasos encadenables (buffer de input dentro de la animación):
 | a3 (remate) | 0.11 s | 0.12 s | 0.30 s | 16 | 330 (lanza) |
 
 - **Golpe fuerte:** windup 0.22 / active 0.12 / recover 0.40, daño 26, knockback 430.
+- **Cooldown del fuerte (v0.9.6, todas las clases):** `HEAVY_CD = 4 s` (el Clérigo overridea a
+  5 s con su invocación, §4.5). Excepción: el fuerte **como remate de combo** no lo padece ni
+  lo impone — ver regla de remate abajo. Pulsar fuerte bloqueado muestra el aviso
+  «Golpe fuerte: n s» (sin consumir la animación). El HUD muestra el cooldown como radial
+  ámbar «FUERTE» en todas las clases (§10).
 - **Feel beat-em-up (v0.9, estilo Double Dragon Neon / The Takeover / Absolum):**
   - El **remate del combo (a3) aturde** al enemigo (stagger 1.1 s, +50 % de daño recibido).
-  - El **golpe fuerte dentro de la ventana de combo (2.2 s tras un golpe) es un REMATE**:
-    daño ×1.35, knockback ×1.9, stagger 1.4 s, texto «¡REMATE!» y sacudida extra. El jefe
-    nunca es aturdido por combo.
+  - El **golpe fuerte es un REMATE cuando `comboHits ≥ umbral` y la ventana de combo sigue
+    viva** (`comboT > 0`): umbral **2 golpes para el Guerrero (knight) y 3 para las demás
+    clases**. Daño ×1.35,
+    knockback ×1.9, stagger 1.4 s, texto «¡REMATE!» y sacudida extra. El jefe nunca es
+    aturdido por combo. El remate **exenta del cooldown** (ni lo padece ni lo impone): así
+    el fuerte-spam fuera de combo se castiga pero el remate se siente libre.
   - **Feedback de impacto:** todo golpe deja postura de recula en el enemigo (`hitT` 0.16 s:
     se inclina y retrocede según la dirección del golpe); con knockback fuerte el sprite
     se inclina con la velocidad; el stagger se ve encorvado y tambaleándose. Sonido propio
@@ -92,7 +100,8 @@ Tres pasos encadenables (buffer de input dentro de la animación):
 Permite cancelar la recover de un ataque.
 
 ### 4.3 Parry (núcleo identidad — "tipo Absolum")
-- Ventana activa **0.17 s** (×`pw`), cooldown **0.75 s** (×`pc`).
+- Ventana activa **0.34 s** (×`pw`; v0.9.7: el doble de los 0.17 s originales — el parry era
+  demasiado corto para acertarlo), cooldown **0.75 s** (×`pc`).
 - Si un golpe cuerpo a golpe o proyectil hostil entra en la ventana:
   - **Slow-mo 0.45 s a 0.35×**, hitstop 0.09 s, chispa metálica, texto «¡PARRY!».
   - El atacante queda **stagger** 1.5 s (el jefe 2 s) y recibe +50 % de daño.
@@ -102,11 +111,14 @@ Permite cancelar la recover de un ataque.
 
 ### 4.4 Estados y daño del jugador
 - Vida 100 (+Vigor). I-frames 0.9 s tras daño; parpadeo visible.
+- **Stagger sin giro (v0.9.7):** al recibir daño el jugador entra en `hurt` (stagger mínimo
+  con knockback) pero **conserva su facing** — girarse hacia el atacante obligaba a re-orientar
+  la cámara de combate y se leía mal; el golpe solo empuja.
 - **Salto:** impulso `vz=345`, gravedad 980 px/s² aplicada en un bloque común a todos los
   estados (bug histórico: solo corría en `attack`/`hurt`, causing saltos fantasma); aterrizaje
   con polvo + sonido; ataque aéreo cancela al aterrizar.
-- **Veneno:** DoT 2 dmg/0.6 s; se cura con poción.
-- **Quemadura** (golpe del Golem de brasas): DoT 1 dmg/0.5 s, 2.5 s; la poción la cura.
+- **Veneno:** DoT 2 dmg/0.6 s (×2 en runtime, §6); se cura con poción.
+- **Quemadura** (golpe del Golem de brasas): DoT 1 dmg/0.5 s, 2.5 s (×2 en runtime, §6); la poción la cura.
 - **Marcado** (burst del Portador de la lámpara): recibes **+30 % de daño** 3.5 s (aviso rojo en HUD).
 - **Agarrado / root** (Mano del pantano): 0.8 s sin mover, saltar ni esquivar.
 - **Petrificado** (mirada de gorgona): 1 s sin control, aparece gris con grietas; vulnerable.
@@ -114,13 +126,16 @@ Permite cancelar la recover de un ataque.
 
 ### 4.5 Curación
 - Poción (drop 10 % de cualquier enemigo; garantizada al morir la Araña madre): +30 vida y desintoxica.
-- Stat **Regeneración**: 0.6 vida/s por nivel.
+- Stat **Regeneración**: **+0.1 vida/s por nivel** (v0.9.8: nerf desde 0.6/s — era demasiado
+  potente; las pasivas de clase no cambian).
 - **Palabra sagrada (Clérigo)**: el golpe fuerte es una **invocación de 1 s** (canal fijo e
   inmóvil; se interrumpe si te dañan) → +30 vida, desintoxica y onda sagrada (10 dmg, área 95).
-  Al lanzarse aplica **cooldown 5 s**; durante el cooldown pulsar fuerte solo muestra un aviso
-  (no se consume la animación). El HUD muestra un **indicador circular de cooldown** (anillo de
-  progreso + segundos restantes, etiqueta «CURA» cuando está lista) junto al icono de PARRY,
-  solo para el Clérigo. Durante la invocación, un anillo dorado crece alrededor del clérigo.
+  Al lanzarse aplica **cooldown 5 s** (v0.9.6: unificado en `P.heavyCd`, el mismo campo que el
+  cooldown del fuerte de todas las clases; `defs.heavy.cd:5` lo overridea); durante el cooldown
+  pulsar fuerte solo muestra un aviso (no se consume la animación). El HUD muestra un
+  **indicador circular de cooldown** (anillo de progreso + segundos restantes) junto al icono de
+  PARRY: verde «CURA» para el Clérigo, ámbar «FUERTE» para el resto (§10). Durante la
+  invocación, un anillo dorado crece alrededor del clérigo.
 
 ### 4.6 Clases jugables (AD&D 2ª edición)
 En la pantalla de título se elige clase con **← →** o **1-7**; cada una tiene su arma,
@@ -132,7 +147,7 @@ cercano del cono frontal (`aimTarget`).
 | Clase | Vida | Vel | Arma | Débil (combo) | Fuerte | Pasivo |
 |---|---|---|---|---|---|---|
 | **Guerrero** | 100 | ×1.00 | espada | combo ×3 (8/9/16) | golpe fuerte 26 | — |
-| **Paladín** | 130 | ×0.95 | espada sagrada | combo ×3 (9/10/18) | **Strike divino**: melee 24 + nova dorada área 14 | regen 0.3/s |
+| **Paladín** | 130 | ×0.90 | espada sagrada | combo ×3 (9/10/18) | **Strike divino**: melee 24 + nova dorada área 14 | regen 0.3/s |
 | **Pícaro** | 80 | ×1.22 | dagas | combo veloz ×3 (6/7/13) | **cuchilla lanzada** 14 | — |
 | **Mago** | 70 | ×1.00 | bastón | **misil mágico** teledirigido 7/7/9 | **bola de fuego** (arco + explosión área 26) | — |
 | **Clérigo** | 110 | ×0.95 | maza | combo ×3 (10/11/20) | **Palabra sagrada**: invocación 1 s + cd 5 s; +30 vida, desintoxica, onda 10 | regen 0.25/s |
@@ -144,6 +159,9 @@ Notas de diseño:
   (`CLASS_FIRE`), con animación propia (arco se encilla, orbe del mago carga).
 - El parry es universal; la visual cambia: escudo (cuerpo a cuerpo) o anillo mágico (distancia).
 - El daño de las armas escala con **Filo** (`st.dmg`) igual que las habilidades.
+- **Velocidades (v0.9.6):** Pícaro ×1.22 y Explorador ×1.12 son los rápidos; Guerrero ×1.00 el
+  listón; Paladín **×0.90 (más lento que el Guerrero** desde v0.9.6, antes ×0.95) y Clérigo
+  ×0.95: tanques a cambio de movilidad, para que las dos espadas no compitan en el mismo rol.
 - **Guerrero vs Paladín, lectura visual**: el Guerrero va **sin yelmo** (cara y pelo al
   aire, cabeza `hair`) y con **cota de malla** (`mail:1`: anillos entrelazados, cuello de
   paño y cinturón de cuero con hebilla); el Paladín conserva yelmo y placa dorada. El torso
@@ -204,10 +222,22 @@ suelta 1 gema segura (×3).
 constante — ~19 % de barra por gema — con la misma llegada esperada a la arena, ~Nv 10.)
 El XP sobrante pasa al siguiente nivel. Subir de nivel **pausa el juego** y abre la pantalla de
 elección; si subes varios niveles a la vez, las elecciones se encolan.
+- **Decaimiento anti-farm (v0.9.6):** pasados los **Nv 12**, cada gema otorga
+  `xpDecay() = máx(0.5, 1 − (nivel−12)×0.05)` de su XP (Nv 14 → 0.90, Nv 20 → 0.60, suelo 0.5).
+  Farmar enemigos fuera de ruta deja de rentar: el nivel extra se paga solo. La llegada a la
+  arena (Nv 10-12) **no se ve afectada** (el decaimiento arranca justo después).
 
 ### 5.3 Pantalla de elección
 3 cartas aleatorias del pool (nunca mejoras al máximo), con icono, nombre, descripción y
-nivel actual → siguiente. Selección con `1/2/3` o clic.
+nivel actual → siguiente. **Navegación (v0.9.9):** ← → / WASD mueven la selección (con
+vuelta al principio y tono sutil) y **Z, X o ENTER confirman** la carta resaltada (borde
+dorado + brillo; ENTER añadido en v0.9.11); también valen `1/2/3` y clic. **Bloqueo
+anti-mash (v0.9.11):** confirmar exige que pasen **0.2 s** desde que se abre el cartel o
+desde la **última tecla pulsada** (`G.lvLock`, con debounce: cada tecla lo reinicia) — un
+mash de ataque en pleno combate ya no elige cartas por accidente; el clic también respeta
+el bloqueo de apertura. **Texto ajustado (v0.9.9):** descripción y línea
+«al subir a Nv n: …» se parten en líneas con `wrapText` (medida real con `measureText`) —
+antes las descripciones largas se salían de la caja.
 
 ### 5.4 Pool de mejoras
 
@@ -219,7 +249,7 @@ nivel actual → siguiente. Selección con `1/2/3` o clic.
 | dmg | Filo | +15 % daño (físico y habilidades) | 5 |
 | aspd | Agilidad | +15 % velocidad de ataque | 4 |
 | vigor | Vigor | +25 vida máxima (y cura 25) | 4 |
-| regen | Regeneración | +0.6 vida/s | 3 |
+| regen | Regeneración | +0.1 vida/s por nivel | 3 |
 | magnet | Imán | +55 radio de gema | 3 |
 | parry | Guarda fina | +35 % ventana parry, −20 % cd | 2 |
 
@@ -233,6 +263,10 @@ nivel actual → siguiente. Selección con `1/2/3` o clic.
 | orbit | Espadas orbitantes | 1 espada por nivel orbitando (daño 10+4·nv, cd por enemigo 0.4 s) | continuo |
 | aura | Aura sagrada | Daño 3+2·nv cada 0.5 s en radio 60+12·nv | continuo |
 | arrow | Flecha astral | Dispara al más cercano (8+4·nv) | 1.6→0.6 s |
+
+**Lectura del level-up (v0.9.7):** cada carta de habilidad muestra además de su descripción
+base una línea **«al subir a Nv n: …»** que dice exactamente qué cambia en ese salto (daño,
+radio, cadenas, cd, nº de espadas); los stats ya leen como incremento apilable (+X por nivel).
 
 **FX adherentes:** todo fx anclado al jugador lleva `follow:1` (+ `oy` = offset vertical):
 aura sagrada, aliento de hielo (el cono además voltea con el facing), nova de fuego, strike
@@ -265,13 +299,28 @@ permanecen donde ocurrió el golpe.
 | **Esqueleto** | 26 | 12 | Brota del suelo; lenta; mandoble telegrafiado 0.5 s | páramo quemado |
 | **Portador de la lámpara** | 38 | 9 | Mantiene distancia con su farol; el burst lo **marca**: recibes +30 % de daño 3.5 s | aldea muerta (18650, 19050) |
 | **Catapulta muerta** | 55 | 12 (AoE 60) | **Artillería estática**: rocas en arco a un círculo rojo (telegraph 0.8 s); la roca es **pareable** en vuelo | gran muralla (20300, 21150) |
-| **Dragón** (mini) | 320 | 18 cono fuego | **Grande y puntiagudo** (cuernos, púas de lomo y cola, dientes, alas con dedos); vuela z≈64; aliento cónico telegrafiado 0.7 s; cola cuerpo a cuerpo (pareable) | cementerio (x≈16875) |
+| **Dragón** (mini) | **1280** (×4 en v0.9.7) | 18 cono fuego | **Grande y puntiagudo** (cuernos, púas de lomo y cola, dientes, alas con dedos); vuela z≈64; aliento cónico telegrafiado 0.7 s **con la cabeza inclinada hacia el suelo y el cono apuntando al piso** (v0.9.7); cola cuerpo a cuerpo (pareable); **rasante**: telegrafía 0.55 s (ruge), cruza la arena a 430 px/s a z≈14 quemando a su paso — contacto 16 dmg + **quemadura 2.5 s** (el salto la esquiva) y deja nubes de fuego (r 36, 2.2 s) tras de sí | cementerio (x≈16875) |
 | **Gárgola** | 48 | 10 ×3 | **Estatua emboscada**: parece una ruina más; al acercarte enciende los ojos y **escupe 3 descargas** (pareables); tras eso queda **frágil** 2.5 s | ciudadela negra (21550) |
 | **Death Knight** (mini) | 230 | 12-14 | Guerrero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | pantano sombrío (x≈13750) |
 
 Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer. Los refuerzos del
 Lobo Alfa (aullar) y del Death Knight («¡Levántate!») solo se invocan si hay <10 enemigos vivos.
 **Todos los mini-jefes sueltan un cofre al morir** (§5.1b).
+
+**Daño ×2 en runtime (v0.9.8):** todo lo que los enemigos hacen al jugador se multiplica por
+`ENEMY_DMG = 2` dentro de `hurtPlayer` — melee, proyectiles, DoT (veneno/quemadura), nubes,
+jefe y rasante del dragón. La columna **Daño** de esta tabla muestra la base; el jugador la
+recibe duplicada (feedback del playtest: los enemigos debían castigar más).
+
+**Velocidad y aggro (v0.9.6):** el playtest mostró que el jugador (250 px/s base) podía
+outrunear todo el bestiario y **nunca recibía daño**. Las velocidades se suben entre **+7 % y
++45 %** (los más lentos suben más: esqueleto 55→80, orco 60→85, golem 50→72, fantasma 75→100,
+jabalí 70→92; lobos/alfa/madre/dragón +7-10 %), siempre **por debajo de la base del jugador**.
+Los fijos (mano del pantano, catapulta, gárgola) siguen en 0 y el esqueleto ya no hardcodea su
+velocidad (usa `EDEF`). Las puertas de detección (aggro) se amplían **+6-32 %**: embestida del
+jabalí 430→480 px (carril 55→62), zarpazo del lobo 260→310, salto del puma 320→370, mirada de
+la gorgona 260→295, aliento del dragón 300→335, mordisco de la araña 66/85→76/98, despertar de
+la gárgola 110→145, arrebato de la mano 95→120, etc.
 
 ---
 
@@ -282,7 +331,7 @@ Arena al final del level (`camLock`), intro con banner y rugido. **640 HP, 3 fas
 
 | Acción | CD aprox | Descripción |
 |---|---|---|
-| Invocar | 5.5−0.7·fase | 2-3 esqueletos brotan del suelo (tope 5 vivos) |
+| Invocar | 5.5−0.7·fase | **3-5 esqueletos brotan del suelo a la vez** (tope 6 vivos; v0.9.7) |
 | Ráfaga | 4.2−0.5·fase | 3-5 rayos verdes en abanico (10 dmg c/u; **veneno 1.5 s** al impactar) |
 | Nubes de veneno | 7−0.8·fase (f≥2) | Lob lanzados → nube AoE verde que deriva hacia ti |
 | Nube de muerte | 9−fase (f≥2) | Gran nube púrpura que **te persigue** (22 dmg/s); telegraph con anillo punteado |
@@ -315,6 +364,21 @@ un mini-jefe hay un **respiro de ~3 s** (el director se pausa y las oleadas se t
 no llegue la siguiente oleada encima de la recuperación del jefe. Sueltan gema al 30 % (§5.1).
 Medido en simulación: apertura ~2 enemigos, 1-3 presentes ~50-65 % del tiempo, picos 4-8 ~30-44 %,
 pantalla vacía ~2 %.
+
+**Sesgo derecha + multiplicador por tiempo (v0.9.6 → 7):** el jugador debe mantenerse
+**avanzando hacia el castillo**, no retrocediendo. Las oleadas salen por derecha en **4 de cada 5
+casos** (`i%5===4` → izquierda; los triggers con `side:-1` explícito mandan) y el director
+ambiental elige lado derecha el **85 %** de las veces. La presión escala con **el tiempo de la
+run**: `spawnMult() = 1 + playT×0.0025` (**+15 %/min**: los primeros minutos son escuela, a los
+5:45 la presión ya es ×1.86). v0.9.7 lo movió del nivel al tiempo —farmear ya no aumenta la
+presión; el anti-farm vive ahora en el decaimiento de XP (§5.2)— y subió la cadencia del
+director a `(1.0+rnd(0,.9))/sm`:
+- Director: objetivo `mín(ZT+3, ⌈ZT×sm⌉)` y cadencia `(1.0+rnd)/sm`.
+- Oleadas: cantidad `⌈n×(1+(sm−1)×0.5)⌉` con tope duro `mín(12, redondear(base×sm))` cercanos
+  (base 8, o 4 en el respiro post-mini-jefe).
+- **Durante el jefe (v0.9.7):** el director no descansa —mantiene hasta 7 cercanos— y junto con
+  las invocaciones agrupadas del necromante (3-5 de una vez, tope 6) la arena puede **picar
+  ~12 enemigos** (§7).
 
 | x | Contenido |
 |---|---|
@@ -379,15 +443,21 @@ a que termine el banner de intro (3 s) antes de anunciarse.
 
 ## 10. HUD y pantallas
 
-- **HUD:** barra HP + texto, barra XP cian + «Nv n», icono de parry con cooldown, **icono CURA con
-  cooldown (solo Clérigo: anillo de progreso + segundos restantes; «CURA» parpadea cuando está
-  lista)**, avisos de veneno / **quemadura** / **marcado**, aviso de contragolpe, combo «×n»,
-  bajas + tiempo, barra de mini-jefe (naranja) y barra de jefe (fase).
+- **HUD:** barra HP + texto, barra XP cian + «Nv n», icono de parry con cooldown, **icono de
+  golpe fuerte con cooldown radial en todas las clases (v0.9.6**: ámbar «FUERTE» para las seis;
+  verde «CURA» para el Clérigo; anillo de progreso + segundos restantes mientras carga, parpadeo
+  cuando está lista)**, avisos de veneno / **quemadura** / **marcado**, aviso de contragolpe,
+  combo «×n», bajas + tiempo, barra de mini-jefe (naranja) y barra de jefe (fase).
 - **Banner** de zona/jefe con fade; tutorial de controles los primeros segundos.
 - **Pantallas:** título (guerrero en idle + castillo), pausa (controles), nivel-up (3 cartas),
   derrota («HAS CAÍDO» + stats), victoria (stats + tiempo).
 - **Juice global:** viñeta, flash rojo al daño, tinte verde con veneno, shake escalado, hitstop,
   slow-mo, números de daño flotantes, partículas por evento.
+- **Arbitraje por frame (v0.9.10):** cuando varios eventos piden juice en el mismo frame
+  (AoE a un grupo, varios golpes recibidos, parry + rugido), **solo se aplica el más fuerte**:
+  `addShake`/`addHitstop` registran peticiones y `flushJuice` las vacía al asentar el frame
+  (shake = la mayor petición; hitstop = el máximo; slow-mo ya usa `Math.max` en cada sitio).
+  Golpear 5 enemigos a la vez sacude como 1 golpe, no como 5.
 
 ---
 
@@ -439,6 +509,31 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   sube al mismo ritmo que en v0.9.3-0.9.4 pero con la barra moviéndose casi siempre.
 - Palabra sagrada del Clérigo: antes curaba sin coste (spammable con el fuerte); ahora 1 s de
   canal + 5 s de cd → máximo ~1 cura/6 s frente a la regeneración base 0.25/s.
+- **Fuerte con cooldown + remate (v0.9.6):** el fuerte de cualquier clase impone 4 s de cd
+  (Clérigo 5 s) salvo cuando es **remate** (comboHits ≥ 2 Guerrero / ≥ 3 resto, ventana viva);
+  el remate exento de cd evita castigar el payoff de combo y elimina el fuerte-spam como
+  estrategia dominante (§4.1).
+- **Dificultad real (v0.9.6):** playtest de v0.9.5 → el jugador llegaba al Necromante en Nv 16
+  **sin recibir un solo golpe** (se podía outrunear todo: velocidades viejas 45-170 px/s vs
+  jugador 250). Respuesta: velocidades/aggro arriba (§6), presión por nivel (§8), decaimiento
+  anti-farm (§5.2) y fuerte con cd. Verificado con **sim de supervivencia** (bot sintético que
+  puede morir de verdad: kiting por distancia, esquiva vertical de embestidas, parry con
+  timing, desengagement con vida baja, builds priorizando daño): **25/70 victorias (36 %)**,
+  nivel al llegar al jefe 14-17, **25-68 golpes recibidos por run** (antes 0), muertes
+  concentradas en el 40-90 % del camino: el tramo inicial es sobrevivible y el final (dragón →
+  necromante) es letal. El Clérigo (sustain) sigue siendo la clase más duradera pero ya muere
+  en el fight de jefe; Pícaro/Explorador son el hard mode frágil.
+- Llegada a la arena: ~**Nv 10-12** en una partida normal; un jugador minucioso que limpia todo el
+  camino ronda **Nv 14-17** (dato de playtest real: Nv 16 Explorador), con el decaimiento de
+  §5.2 frenando la escalada pasados los Nv 12.
+- **Dificultad v0.9.7 (post-playtest):** el usuario ganó al Necromante con Druida en **5:45 con
+  media de vida y Nv 16** — curva sana; pidió más presión y pulido. Palancas: spawn por tiempo
+  (+15 %/min, §8), jefe con spawns continuos y picos ~12 (§7), **dragón ×4 vida + rasante**
+  (§6), **parry ×2 de ventana** (§4.3), **sin giro al golpe** (§4.4) y cartas de habilidad que
+  describen el salto de nivel (§5.4). Sim de supervivencia: **32/70 victorias (46 %)**, Nv 17-18
+  al jefe, 27-65 golpes recibidos por run; el parry largo sube los parries acertados a 14-19 por
+  run. Vigilancia: **Paladín 10/10 en sim** (el tank favorito del bot) y Pícaro/Mago 0/10 pero
+  con todas las muertes en el 40 %+ del camino — alcanzan el jefe y mueren ahí.
 
 ---
 
@@ -573,3 +668,89 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   curva pasa a `xpNivel(l) = 6 + 8×(l−1)` (§5.2, antes 5+4). Los ambientales mantienen su recorte
   ×0.3. Barrido headless (drop × curva) eligió el combo con la distribución más ceñida: arena
   mediana **Nv 10** (rango 8-11, 20 runs), ~19 % de barra por recogida. Test headless v0.9 verde.
+- **v0.9.6** — **El juego vuelve a dar miedo: presión real + fuerte con cooldown.** Playtest de
+  v0.9.5: el jugador llegaba al Necromante en Nv 16 **sin recibir un golpe** (podía outrunear todo
+  el bestiario). Cinco palancas (§12): (1) **Bestiario más rápido y con más aggro** — velocidades
+  +7-45 % (siempre bajo la base del jugador 250; los fijos siguen en 0) y puertas de detección
+  +6-32 % (§6). (2) **Spawns sesgados a la derecha** (oleadas 4/5, director 85 %) para empujar
+  hacia adelante, nunca hacia atrás (§8). (3) **Multiplicador de spawns por nivel**
+  `spawnMult() = 1+(nivel−1)×0.07` sobre objetivo y cadencia del director y sobre tamaño/tope de
+  oleadas: farmear deja de ser gratis (§8). (4) **Decaimiento de XP anti-farm** pasados los Nv 12
+  (`xpDecay()`, suelo ×0.5; la llegada a la arena no se ve afectada) (§5.2). (5) **Golpe fuerte
+  con cooldown en todas las clases** (`HEAVY_CD = 4 s`, Clérigo 5 s unificado en `P.heavyCd`):
+  el fuerte-spam ya no vence a la luz, salvo como **remate de combo** (Guerrero luz×2, resto
+  luz×3), que queda exento de cd — y el umbral de remate se alinea con esa misma regla
+  (×1.35 + stagger 1.4 s). El HUD estrena **radial de cooldown del fuerte para las 7 clases**
+  (ámbar «FUERTE», verde «CURA» en el Clérigo) (§4.1, §10). Extra: **Paladín ×0.95 → ×0.90**
+  (más lento que el Guerrero para diferenciar roles) (§4.6). Verificado con **sim de
+  supervivencia** (bot sintético que puede morir: kiting, esquivas verticales de embestidas,
+  parries, desengages): 36 % de victorias globales, 25-68 golpes recibidos por run, nivel 14-17
+  al jefe y muertes concentradas en el tramo final (§12). Test headless v0.9: 19 aserciones
+  nuevas (cd fuerte/remate por clase, spawnMult, sesgo derecha, paladín, HUD, xpDecay).
+- **v0.9.7** — **Más presión, jefe mejor y pulido de lectura** (tras el playtest v0.9.6: victoria
+  de Druida en 5:45 con media vida y Nv 16). (1) **Spawn por tiempo en vez de por nivel**:
+  `spawnMult() = 1 + playT×0.0025` (+15 %/min) y cadencia del director subida a `(1.0+rnd)/sm`
+  (§8) — farmear ya no infla la presión. (2) **El Necromante invoca en grupo** (3-5 esqueletos de
+  una vez, tope 6) y **el director sigue spawnando durante el fight**: la arena puede picar
+  ~12 enemigos (§7). (3) **Dragón tanque y teatral**: vida ×4 (320→1280), cabeza inclinada hacia
+  el suelo al cargar aliento, **cono de fuego inclinado hacia el piso**, y nueva **rasante**:
+  telegrafía + rugido, cruza la arena a baja altura quemando a su paso (16 dmg + quemadura,
+  saltarla la esquiva) dejando nubes de fuego (§6). (4) **Parry ×2 de ventana** (0.17→0.34 s):
+  era demasiado corto para acertarlo (§4.3). (5) **Sin giro al golpe**: el stagger mínimo empuja
+  pero el jugador conserva el facing (§4.4). (6) **Las cartas de habilidad describen el salto de
+  nivel** («al subir a Nv n: …» con los valores nuevos) (§5.4). Sim de supervivencia: 46 % de
+  victorias, 46-56 golpes por run; suite headless verde con 10 aserciones nuevas.
+  **Fix del mismo ciclo (bug del anillo de parry):** los visuales del parry normalizaban
+  contra la ventana vieja (`.17`); con la ventana ×2 (0.34) el anillo del escudo calculaba
+  `k<0` → **radio negativo → IndexSizeError cada frame durante el parry**, que mataba el
+  dibujo a mitad de frame (cuadrante corrupto + HUD ausente; reportado en playtest). Todos
+  los visuales ahora normalizan contra `PARRY_WIN` (con clamp) y hay red de seguridad:
+  contador de profundidad de `save/restore` con `resetCtxStack()` al empezar cada `draw()`
+  y `try/catch` en el `draw()` del bucle — un bug visual futuro no puede volver a congelar
+  el render ni corromper frames siguientes.
+- **v0.9.8** — **Enemigos que castigan + regeneración nerfeada** (feedback del playtest v0.9.7).
+  (1) **Daño enemigo ×2**: `ENEMY_DMG = 2` se aplica dentro de `hurtPlayer`, así que TODO daño
+  de origen enemigo (melee, proyectiles, DoT de veneno/quemadura, nubes de fuego/veneno, jefe,
+  rasante del dragón) llega duplicado al jugador; la columna Daño del bestiario (§6) y los DoT
+  (§4.4) siguen documentando la base. (2) **Regeneración nerfeada**: la carta pasa de +0.6 a
+  **+0.1 vida/s por nivel** (§4.5, §5.3) — «demasiado potente» según el playtest; las pasivas
+  de clase (Paladín 0.3/s, Clérigo 0.25/s, Druida 0.5/s) se mantienen. Suite headless verde
+  con 2 aserciones nuevas (daño ×2 vía `hurtPlayer`, carta de regen +0.1/nivel). Sim de
+  supervivencia con el bot sintético: **4/70 victorias** (vs 32/70 en v0.9.7) — el combo
+  ×2-daño + regen nerfada lo tumba casi por completo (muere en el 34-91 % del camino, Nv
+  mediano 7-15). El bot no es un humano; si el playtest lo ve injusto, las palancas son
+  `ENEMY_DMG` (×2 → ×1.5) o subir la carta de regen.
+- **v0.9.9** — **Level-up navegable, texto que cabe y medición de rendimiento.** (1) **Las
+  flechas/WASD mueven la selección de carta** (con vuelta al principio y tono sutil) y **Z/X
+  confirma** la carta resaltada (borde dorado + brillo); se mantienen `1/2/3` y clic (§3, §5.3).
+  (2) **Texto de carta autoajustado**: `wrapText` parte descripción y línea «al subir a Nv n: …»
+  con medida real — las descs largas ya no se salen de la caja (§5.3). (3) **Rendimiento**:
+  medición con rAF en tres escenarios (campo con 16 enemigos, dragón con rasante + 12 nubes de
+  fuego, jefe con 10 esqueletos + lluvia + 12 proyectiles): **60 fps estables** (mediana/p99
+  16.7-16.8 ms; cero frames >33 ms en 1200 frames; draw ≈ 0.74 ms de JS por frame). Sin cuellos
+  de botella medibles, no se implementó nada: quedan propuestos (sin aplicar) cache de gradientes
+  (~30 lineales + ~35 radiales por frame), prerenderizado de capas estáticas en canvas
+  offscreen y menos asignación de strings por frame. Suite headless verde con 5 aserciones
+  nuevas (navegación level-up). **Micromedición de las opciones** (para no repetir el análisis):
+  cache de gradientes ≈ 0.014 ms/frame, strings ≈ 0.001 ms (~10 llamadas/frame), capas
+  estáticas ≈ 0.05 ms de JS + ~80 ops de rasterizado → ~0.4 % del presupuesto total: no se
+  aplican. **Techo de escalado medido:** con ~120 enemigos simultáneos el frame sube a ~18.2 ms
+  (~55 fps); el juego normal (≤20 enemigos) usa ~0.8 ms de 16.7 ms. Un evento de enjambre
+  masivo choca con ese techo, no con el dibujo habitual.
+- **v0.9.10** — **El juice ya no se acumula en grupo** (feedback de playtest: al golpear un
+  grupo de enemigos a la vez, las sacudidas y congelaciones de todos se aplicaban juntas y se
+  leía como pesadez/lentidez). Nuevo arbitraje por frame (§10): `addShake`/`addHitstop`
+  registran lo que pide cada evento y `flushJuice` — tras `update` y antes de `draw` — aplica
+  **solo la petición más fuerte** del frame (shake = máxima; hitstop = máximo con el
+  remanente; slow-mo pasa a `Math.max` en los dos sitios que asignaban). Golpear 5 enemigos
+  con un AoE sacude y congela como **1 golpe**, no como 5; el temblor sostenido de muerte del
+  jefe (`Math.max` directo) queda fuera del arbitraje. Suite headless verde con 5 aserciones
+  nuevas (arbitraje de shake/hitstop, golpes recibidos, flush repetido).
+- **v0.9.11** — **Level-up a prueba de mash** (feedback de playtest: se seleccionaban cartas
+  sin mirar por seguir pegando en el combate). (1) **Bloqueo de 0.2 s**: confirmar una carta
+  (Z/X/ENTER/1/2/3/clic) exige que pasen 0.2 s desde que se abre el cartel **o desde la
+  última tecla pulsada** — `G.lvLock` con debounce: cualquier tecla (navegación incluida) lo
+  reinicia, así que un mash continuo nunca confirma y una pulsación deliberada sí (§5.3).
+  (2) **ENTER también confirma**, además de Z y X. Suite headless verde con 6 aserciones
+  nuevas (bloqueo de apertura, rechazo con rebloqueo, confirmación tras expirar, reinicio por
+  navegación, ENTER, y el test de navegación v0.9.9 actualizado al nuevo bloqueo).

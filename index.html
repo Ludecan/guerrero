@@ -22,6 +22,14 @@
 /* ---------- canvas ---------- */
 const W=960,H=540,HORIZON=300,FLOOR_TOP=345,FLOOR_BOT=505;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+/* red de seguridad (v0.9.7.1): contador de profundidad de save/restore. Si un dibujo
+   lanza excepción a mitad de frame, los save() filtrados corrompían los frames
+   siguientes (artefacto de cuadrante); resetCtxStack() recupera el estado limpio. */
+let ctxDepth=0;
+const _cvSave=ctx.save.bind(ctx),_cvRestore=ctx.restore.bind(ctx);
+ctx.save=function(){ctxDepth++;return _cvSave()};
+ctx.restore=function(){if(ctxDepth>0){ctxDepth--;return _cvRestore()}};
+function resetCtxStack(){while(ctxDepth>0){ctxDepth--;_cvRestore()}}
 function fit(){const s=Math.min(innerWidth/W,innerHeight/H);cv.width=W;cv.height=H;cv.style.width=(W*s|0)+'px';cv.style.height=(H*s|0)+'px'}
 addEventListener('resize',fit);fit();
 
@@ -52,7 +60,7 @@ addEventListener('keydown',e=>{const k=KEYMAP[e.code];if(k){if(!e.repeat)pressed
 addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)keys[k]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 cv.addEventListener('click',e=>{
-  if(G.state!=='levelup'||!G.cardRects)return;
+  if(G.state!=='levelup'||!G.cardRects||G.lvLock>0)return;
   const r=cv.getBoundingClientRect();
   const mx=(e.clientX-r.left)/r.width*W,my=(e.clientY-r.top)/r.height*H;
   for(let i=0;i<G.cardRects.length;i++){const c=G.cardRects[i];
@@ -165,9 +173,20 @@ const DECOS=[];
 const G={state:'title',t:0,camX:0,shake:0,hitstop:0,slowmo:0,kills:0,parries:0,playT:0,endT:0,
   zone:-1,zonePend:null,camLock:null,hurtFlash:0,comboHits:0,comboT:0,banner:null,tut:9,bossStarted:false,boss:null,
   enemies:[],proj:[],clouds:[],pickups:[],parts:[],texts:[],eid:0,p:null,
-  gems:[],fx:[],xp:0,lvl:1,pending:0,cards:null,cardRects:null,miniB:null,orbA:0,clsIdx:0,
+  gems:[],fx:[],xp:0,lvl:1,pending:0,cards:null,cardRects:null,cardSel:0,lvLock:0,miniB:null,orbA:0,clsIdx:0,
   abT:{ray:2,nova:3,ice:3,arrow:2,aura:0},
   weather:{type:'clear',t:0,dur:0},wparts:[],castleT:0,flashT:0};
+/* v0.9.10: arbitra el juice por frame — de todos los golpes de cámara y hitstops que un
+   frame recibe (AoE, golpes recibidos, parries) solo se aplica el más fuerte; los grupos
+   de enemigos ya no acumulan sacudidas ni congelaciones */
+let shakeAcc=0,hitstopAcc=0;
+/** Registra la sacudida de cámara pedida por un evento; gana la mayor del frame. */
+function addShake(v){if(v>shakeAcc)shakeAcc=v}
+/** Registra el hitstop pedido por un evento; gana el mayor del frame. */
+function addHitstop(v){if(v>hitstopAcc)hitstopAcc=v}
+/** Vacía las peticiones del frame: aplica shake acumulado y el hitstop máximo. */
+function flushJuice(){if(shakeAcc){G.shake+=shakeAcc;shakeAcc=0}
+  if(hitstopAcc){G.hitstop=Math.max(G.hitstop,hitstopAcc);hitstopAcc=0}}
 /* ---------- jugador ---------- */
 const ATTACKS={
   a1:{wind:.07,act:.10,rec:.16,dmg:8,range:52,kb:130,shake:2,slide:70},
@@ -177,12 +196,21 @@ const ATTACKS={
   air:{wind:.06,act:.16,rec:.20,dmg:10,range:54,kb:170,shake:3,slide:40},
 };
 const COMBO=['a1','a2','a3'];
+/* v0.9.6: el golpe fuerte lleva cooldown (s) en todas las clases; usarlo como remate de
+   combo (guerrero luz×2, resto luz×3 → fuerte) no lo consume ni lo padece. */
+const HEAVY_CD=4;
+/* ventana activa de parry (v0.9.7: ×2 sobre los 0.17 s originales); los visuales la
+   normalizan a esta constante — hardcodear .17 provoco el crash del anillo */
+const PARRY_WIN=.34;
+/* multiplicador de daño enemigo (v0.9.8): todo lo que hurtPlayer recibe es daño de
+   origen enemigo (melee, proyectiles, DoT, nubes, jefe) y se duplica */
+const ENEMY_DMG=2;
 /* ---------- clases jugables (AD&D 2ª edición) ---------- */
 const CLASSES=[
- {id:'knight',name:'GUERRERO',desc:'Cota de malla y acero: combo ×3 y golpe fuerte. El equilibrio clásico.',
+ {id:'knight',name:'GUERRERO',desc:'Cota de malla y acero: combo ×3 y remate tras luz×2 + fuerte. El equilibrio clásico.',
   hp:100,spd:1,weapon:'sword',head:'hair',mail:1,cloak:'#5a1f26',armor:'#6e7887',trim:'#7d3038',leg:'#3d4350',atk:{}},
- {id:'paladin',name:'PALADÍN',desc:'Espada sagrada: su golpe fuerte es un strike divino en área. Más vida.',
-  hp:130,spd:.95,regen:.3,weapon:'sword',head:'helm',cloak:'#8a6a1f',armor:'#b8a860',trim:'#f0d890',leg:'#6a5c30',
+ {id:'paladin',name:'PALADÍN',desc:'Espada sagrada: strike divino en área. Más vida, pero más lento que el Guerrero.',
+  hp:130,spd:.9,regen:.3,weapon:'sword',head:'helm',cloak:'#8a6a1f',armor:'#b8a860',trim:'#f0d890',leg:'#6a5c30',
   atk:{a1:{wind:.08,act:.10,rec:.17,dmg:9,range:54,kb:140,shake:2,slide:70},
        a2:{wind:.08,act:.10,rec:.19,dmg:10,range:56,kb:160,shake:2,slide:80},
        a3:{wind:.12,act:.12,rec:.30,dmg:18,range:62,kb:340,shake:5,slide:110},
@@ -224,12 +252,13 @@ const CLASSES=[
        heavy:{wind:.20,act:.04,rec:.38,dmg:8,melee:0,shake:0,slide:0,fire:'triple'},
        air:{wind:.07,act:.03,rec:.14,dmg:7,melee:0,shake:0,slide:0,fire:'arrow'}}},
 ];
+/** Crea el estado inicial del jugador (vida, stats y habilidades de su clase) para una run. */
 function newPlayer(){const c=CLASSES[G.clsIdx]||CLASSES[0];
   return{x:140,y:(FLOOR_TOP+FLOOR_BOT)/2,z:0,vz:0,facing:1,hp:c.hp,maxhp:c.hp,cls:c,defs:Object.assign({},ATTACKS,c.atk),
   state:'idle',t:0,anim:0,combo:0,nextAtk:null,atk:null,atkHits:null,atkFired:false,kb:0,
   dashCd:0,dashVx:0,dashVy:0,parryCd:0,parryT:0,riposte:0,invuln:0,poison:0,poisonTick:0,
   burn:0,burnTick:0,rootT:0,markT:0,deadT:0,
-  petT:0,healAcc:0,healCd:0,
+  petT:0,healAcc:0,heavyCd:0,
   st:{spd:c.spd,dmg:1,aspd:1,regen:c.regen||0,magnet:70,pw:1,pc:1,lv:{speed:0,dmg:0,aspd:0,vigor:0,regen:0,magnet:0,parry:0}},
   ab:{ray:0,nova:0,ice:0,orbit:0,aura:0,arrow:0}}}
 function startAttack(name){const P=G.p;const def=P.defs[name];
@@ -240,14 +269,18 @@ function startDash(dx,dy){const P=G.p;let ax=dx,ay=dy*.7;
   const l=Math.hypot(ax,ay);
   P.state='dash';P.t=0;P.dashVx=ax/l*680;P.dashVy=ay/l*430;P.dashCd=.85;
   P.invuln=Math.max(P.invuln,.26);S.dash();dust(P.x,P.y,5)}
+/** Aplica daño enemigo al jugador con i-frames, knockback, estados y muerte. */
 function hurtPlayer(dmg,srcX,o={}){const P=G.p;
   if(P.state==='dead')return;
   if(P.invuln>0&&!o.noIframe)return;
+  dmg*=ENEMY_DMG;
   if(P.markT>0)dmg*=1.3;
-  P.hp-=dmg;G.hurtFlash=.35;G.shake+=4;
+  P.hp-=dmg;G.hurtFlash=.35;addShake(4);
   if(!o.silent)S.hurt();
   if(!o.noKb){P.state='hurt';P.t=0;P.invuln=.9;
-    if(srcX!=null){P.facing=srcX>P.x?-1:1;P.kb=sgn(P.x-srcX)*180}}
+    /* v0.9.7: el golpe deja stagger mínimo (estado hurt) pero el jugador NO se da
+       vuelta: mantener el facing era leer mal la presión y obligaba a girarse */
+    if(srcX!=null){P.kb=sgn(P.x-srcX)*180}}
   else P.invuln=Math.max(P.invuln,.15);
   if(o.poison){P.poison=Math.max(P.poison,o.poison||2);S.poison()}
   if(o.burn){P.burn=Math.max(P.burn,o.burn||2.5);addText(P.x,P.y-64,'¡QUEMADURA!','#f90')}
@@ -256,6 +289,7 @@ function hurtPlayer(dmg,srcX,o={}){const P=G.p;
   addText(P.x,P.y-58,'-'+Math.round(dmg),'#ff6a5e');
   burst(P.x,P.y-24,8,'#c33',120);
   if(P.hp<=0){P.hp=0;P.state='dead';P.deadT=0;Music.stop();S.lose()}}
+/** Aplica el golpe del jugador a enemigos en rango, con multiplicadores de combo, remate y riposte. */
 function playerHits(def){const P=G.p;
   const hx=P.x+P.facing*def.range*.6;
   for(const e of G.enemies){
@@ -267,18 +301,19 @@ function playerHits(def){const P=G.p;
       let dmg=def.dmg*P.st.dmg;
       if(P.riposte>0)dmg*=2;
       if(e.state==='stagger')dmg*=1.5;
-      /* beat-em-up: el fuerte tras un combo activo es un REMATE (más fuerza y knockback) */
-      const fin=P.atk==='heavy'&&G.comboHits>0&&G.comboT>0;
+      /* beat-em-up: el fuerte tras el combo (guerrero luz×2, resto luz×3) es un REMATE */
+      const fin=P.atk==='heavy'&&G.comboHits>=(P.cls&&P.cls.id==='knight'?2:3)&&G.comboT>0;
       if(fin)dmg*=1.35;
       damageEnemy(e,dmg,P.facing*def.kb*(fin?1.9:1),def);
       if(e.state!=='die'&&e.type!=='boss'&&e.state!=='stagger'){
         if(P.atk==='a3'){e.state='stagger';e.t=1.1;noise(.12,.13,'lowpass',420,120)}
         else if(fin){e.state='stagger';e.t=1.4;addText(e.x,e.y-54,'¡REMATE!','#ffd76a');
-          G.shake+=3;noise(.16,.16,'lowpass',350,90)}
+          addShake(3);noise(.16,.16,'lowpass',350,90)}
       }
     }
   }
 }
+/** Aplica daño del jugador a un enemigo: flash, knockback, combo, juice y muerte. */
 function damageEnemy(e,dmg,kb,def){
   if(e.type==='deathknight'&&e.state==='guard'){dkParry(e);return}
   e.hp-=dmg;e.flash=.12;e.kx+=kb*(1-(EDEF[e.type].kbRes||0));
@@ -287,7 +322,7 @@ function damageEnemy(e,dmg,kb,def){
   const col=e.type==='skeleton'?'#cfc6a8':e.type==='demon'?'#f80':'#8b9';
   burst(e.x,e.y-(e.z||0)-e.r*.6,6,col,140);
   addText(e.x+rnd(-6,6),e.y-(e.z||0)-e.r-14,Math.round(dmg),G.p.riposte>0?'#ffd76a':'#fff');
-  G.hitstop=def&&def.heavy?.09:.05;G.shake+=def.shake;
+  addHitstop(def&&def.heavy?.09:.05);addShake(def.shake);
   if(def&&def.heavy)S.heavy();else S.hit();
   if(e.hp<=0)killEnemy(e)}
 function killEnemy(e){
@@ -307,9 +342,10 @@ function killEnemy(e){
   if(e.type==='mother'||rnd()<.1)G.pickups.push({x:e.x,y:e.y,type:'hp',bob:rnd(TAU)});
 }
 function dropChest(x,y){G.pickups.push({x,y,type:'chest',bob:rnd(TAU)})}
+/** Máquina de estados del jugador por frame: movimiento, ataques, parry, dash, DoT y regen. */
 function updatePlayer(dt){const P=G.p;
   P.dashCd=Math.max(0,P.dashCd-dt);P.parryCd=Math.max(0,P.parryCd-dt);
-  P.healCd=Math.max(0,P.healCd-dt);
+  P.heavyCd=Math.max(0,P.heavyCd-dt);
   P.parryT=Math.max(0,P.parryT-dt);P.riposte=Math.max(0,P.riposte-dt);
   P.invuln=Math.max(0,P.invuln-dt);
   if(P.state==='dead'){P.deadT+=dt;if(P.deadT>1.8&&G.state==='play'){G.state='over';G.endT=G.playT}return}
@@ -349,13 +385,16 @@ function updatePlayer(dt){const P=G.p;
     if(dx||dy)P.anim+=dt;else P.anim=0;
     if(pressed.jump&&P.z===0&&P.rootT<=0){P.vz=345;P.z=.01;S.jump();dust(P.x,P.y,6)}
     if(pressed.dash&&P.dashCd<=0&&P.rootT<=0)startDash(dx,dy);
-    else if(pressed.parry&&P.parryCd<=0){P.state='parry';P.t=0;P.parryCd=.75*P.st.pc;P.parryT=.17*P.st.pw;noise(.08,.05,'highpass',2000,4000)}
+    else if(pressed.parry&&P.parryCd<=0){P.state='parry';P.t=0;P.parryCd=.75*P.st.pc;P.parryT=PARRY_WIN*P.st.pw;noise(.08,.05,'highpass',2000,4000)}
     else if(pressed.atkL)startAttack(P.z>0?'air':COMBO[Math.min(P.combo,2)]);
-    else if(pressed.atkH){P.combo=0;
-      const hd=P.defs.heavy;
-      if(hd&&hd.cd>0&&P.healCd>0){addText(P.x,P.y-64,'Palabra sagrada: '+Math.ceil(P.healCd)+'s','#a8c8e0');
+    else if(pressed.atkH){
+      /* fuerte con cooldown, salvo como remate de combo (guerrero luz×2, resto luz×3) */
+      const need=P.cls.id==='knight'?2:3,fin=G.comboHits>=need&&G.comboT>0;
+      const hd=P.defs.heavy,hcd=(hd&&hd.cd)||HEAVY_CD;
+      P.combo=0;
+      if(!fin&&P.heavyCd>0){addText(P.x,P.y-64,(P.cls.id==='cleric'?'Palabra sagrada':'Golpe fuerte')+': '+Math.ceil(P.heavyCd)+'s','#a8c8e0');
         if(AC)tone(200,160,.07,'square',.05)}
-      else startAttack('heavy')}
+      else{if(!fin)P.heavyCd=hcd;startAttack('heavy')}}
   }else if(st==='dash'){
     P.t+=dt;P.x+=P.dashVx*dt;P.y+=P.dashVy*dt;
     if(Math.random()<.6)G.parts.push({x:P.x-sgn(P.dashVx)*10,y:P.y-10+rnd(-14,14),vx:-P.dashVx*.1,vy:rnd(-20,20),life:.25,max:.25,c:'#9ab',s:2,g:0});
@@ -385,26 +424,28 @@ function clampPlayer(){const P=G.p;
   P.x=clamp(P.x,minX,maxX);
 }
 /* ---------- enemigos ---------- */
+/* v0.9.6: velocidades subidas (+12-45 %): el jugador (250 base) podía outrunear todo el
+   bestiario y nunca recibía daño. Los fijos (hand/catapulta/gárgola) siguen en 0. */
 const EDEF={
-  spider:{hp:20,r:15,speed:125,dmg:8,gem:1,gc:.5},
-  mother:{hp:95,r:26,speed:150,dmg:12,gem:2,gc:1},
-  demon:{hp:34,r:17,speed:105,dmg:12,gem:2,gc:.6},
-  skeleton:{hp:26,r:15,speed:55,dmg:12,gem:1,gc:.5},
-  ghost:{hp:18,r:14,speed:75,dmg:8,gem:1,gc:.5},
-  wolf:{hp:30,r:16,speed:160,dmg:12,gem:2,gc:.6},
-  wolfalpha:{hp:170,r:22,speed:170,dmg:14,gem:3,gc:1,kbRes:.5},
-  orc:{hp:70,r:22,speed:60,dmg:16,gem:2,gc:.7,kbRes:.35},
-  gorgon:{hp:40,r:15,speed:80,dmg:10,gem:3,gc:.7},
-  dragon:{hp:320,r:36,speed:120,dmg:18,gem:2,gc:1},
-  deathknight:{hp:230,r:20,speed:95,dmg:14,gem:3,gc:1,kbRes:.6},
-  boar:{hp:26,r:17,speed:70,dmg:10,gem:2,gc:.6,kbRes:.2},
-  dryad:{hp:30,r:15,speed:55,dmg:4,gem:2,gc:.6},
-  puma:{hp:32,r:15,speed:130,dmg:16,gem:2,gc:.6},
-  spore:{hp:24,r:14,speed:45,dmg:8,gem:1,gc:.5},
-  golem:{hp:65,r:19,speed:50,dmg:14,gem:3,gc:.7,kbRes:.3},
+  spider:{hp:20,r:15,speed:145,dmg:8,gem:1,gc:.5},
+  mother:{hp:95,r:26,speed:165,dmg:12,gem:2,gc:1},
+  demon:{hp:34,r:17,speed:125,dmg:12,gem:2,gc:.6},
+  skeleton:{hp:26,r:15,speed:80,dmg:12,gem:1,gc:.5},
+  ghost:{hp:18,r:14,speed:100,dmg:8,gem:1,gc:.5},
+  wolf:{hp:30,r:16,speed:172,dmg:12,gem:2,gc:.6},
+  wolfalpha:{hp:170,r:22,speed:182,dmg:14,gem:3,gc:1,kbRes:.5},
+  orc:{hp:70,r:22,speed:85,dmg:16,gem:2,gc:.7,kbRes:.35},
+  gorgon:{hp:40,r:15,speed:100,dmg:10,gem:3,gc:.7},
+  dragon:{hp:1280,r:36,speed:132,dmg:18,gem:2,gc:1},
+  deathknight:{hp:230,r:20,speed:115,dmg:14,gem:3,gc:1,kbRes:.6},
+  boar:{hp:26,r:17,speed:92,dmg:10,gem:2,gc:.6,kbRes:.2},
+  dryad:{hp:30,r:15,speed:72,dmg:4,gem:2,gc:.6},
+  puma:{hp:32,r:15,speed:150,dmg:16,gem:2,gc:.6},
+  spore:{hp:24,r:14,speed:62,dmg:8,gem:1,gc:.5},
+  golem:{hp:65,r:19,speed:72,dmg:14,gem:3,gc:.7,kbRes:.3},
   hand:{hp:34,r:16,speed:0,dmg:10,gem:2,gc:.6},
-  wight:{hp:42,r:15,speed:95,dmg:12,gem:2,gc:.6},
-  lantern:{hp:38,r:15,speed:60,dmg:9,gem:2,gc:.6},
+  wight:{hp:42,r:15,speed:115,dmg:12,gem:2,gc:.6},
+  lantern:{hp:38,r:15,speed:85,dmg:9,gem:2,gc:.6},
   catapult:{hp:55,r:20,speed:0,dmg:12,gem:3,gc:.7,kbRes:.5},
   gargoyle:{hp:48,r:16,speed:0,dmg:10,gem:3,gc:.7},
   boss:{hp:640,r:26,dmg:15},
@@ -435,9 +476,17 @@ function nearCount(R){const P=G.p;if(!P)return 0;let n=0;R=R||620;
   for(const e of G.enemies){if(e.gone||e.state==='die')continue;
     if(Math.abs(e.x-P.x)<R&&Math.abs(e.y-P.y)<240)n++}
   return n}
-function wave(type,n,o={}){const cap=(G.breathT||0)>0?4:8;const m=Math.min(n,cap-nearCount(1000));
+/* anti-farm (v0.9.6→7): la presión escala con el TIEMPO de la run (no con el nivel):
+   los primeros minutos son escuela y conforme pasa el mundo se satura (+15 %/min).
+   Las oleadas salen sobre todo por la derecha (sentido del castillo) para empujar
+   al jugador hacia adelante. */
+function spawnMult(){return 1+G.playT*.0025}
+/** Lanza una oleada de enemigos por un lado según la zona y el multiplicador de spawns. */
+function wave(type,n,o={}){const sm=spawnMult();
+  const cap=Math.min(12,Math.round(((G.breathT||0)>0?4:8)*sm));
+  const m=Math.min(Math.ceil(n*(1+(sm-1)*.5)),cap-nearCount(1000));
   for(let i=0;i<m;i++){
-    const side=o.side||(i%2?1:-1);
+    const side=o.side||(i%5===4?-1:1);
     const x=clamp(G.p.x+side*(W*.55+rnd(0,90)),30,LEVEL_W-30);
     addEnemy(type,x,rnd(FLOOR_TOP+16,FLOOR_BOT-10));}}
 function riseSkeletons(n){S.summon();
@@ -505,14 +554,16 @@ function resolveMelee(e,dmg,poison=0,rx=0,o={}){const P=G.p;
   if(P.parryT>0){e.hitDone=true;doParry(e);return false}
   e.hitDone=true;hurtPlayer(dmg,e.x,Object.assign({poison},o));return true;
 }
+/** Parry correcto: ventana de riposte, slow-mo, chispa metálica y stagger del enemigo. */
 function doParry(e){const P=G.p;
   G.parries++;
   e.state='stagger';e.t=e.type==='boss'?2:1.5;e.kx=sgn(e.x-P.x||1)*120;
-  P.riposte=1.4;G.slowmo=.45;G.hitstop=.09;G.shake+=5;
+  P.riposte=1.4;G.slowmo=Math.max(G.slowmo,.45);addHitstop(.09);addShake(5);
   S.parry();
   burst((e.x+P.x)/2,P.y-30,16,'#8ef',220);
   addText(P.x,P.y-64,'¡PARRY!','#88eeff');
 }
+/** IA de la araña (y madre): zigzag hacia el jugador y mordisco telegrafiado que envenena. */
 function updSpider(e,dt,P){const big=e.type==='mother',sp=EDEF[e.type].speed;
   e.ph+=dt*10;
   if(e.state==='walk'){
@@ -520,7 +571,7 @@ function updSpider(e,dt,P){const big=e.type==='mother',sp=EDEF[e.type].speed;
     if(d>1){e.x+=dx/d*sp*dt;e.y+=dy/d*sp*dt}
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;
-    if(e.atkCd<=0&&Math.abs(dx)<(big?85:66)&&Math.abs(dy)<34){e.state='wind';e.t=big?.34:.28}
+    if(e.atkCd<=0&&Math.abs(dx)<(big?98:76)&&Math.abs(dy)<38){e.state='wind';e.t=big?.34:.28}
   }else if(e.state==='wind'){
     e.t-=dt;
     if(e.t<=0){e.state='bite';e.t=.14;e.hitDone=false;S.swing()}
@@ -532,6 +583,7 @@ function updSpider(e,dt,P){const big=e.type==='mother',sp=EDEF[e.type].speed;
     e.t-=dt;if(e.t<=0){e.state='walk';e.atkCd=big?.9:1.1}
   }
 }
+/** IA del demonio: mantiene distancia, fireball telegrafiado y picado ocasional. */
 function updDemon(e,dt,P){
   e.ph+=dt*8;
   if(e.state==='hover'){
@@ -542,9 +594,9 @@ function updDemon(e,dt,P){
     e.y+=clamp(ty-e.y,-80,80)*dt;
     e.facing=P.x>e.x?1:-1;
     e.shootCd-=dt;
-    if(Math.abs(P.y-e.y)<70&&e.shootCd<=0&&Math.abs(P.x-e.x)<430){e.state='wind';e.t=.45}
+    if(Math.abs(P.y-e.y)<70&&e.shootCd<=0&&Math.abs(P.x-e.x)<470){e.state='wind';e.t=.45}
     if(Math.random()<dt*.06)e.side*=-1;
-    if(Math.random()<dt*.05&&Math.abs(P.x-e.x)<320){
+    if(Math.random()<dt*.05&&Math.abs(P.x-e.x)<355){
       const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
       e.diveV={x:dx/d*430,y:dy/d*300};e.state='dive';e.t=.6;e.hitDone=false;
     }
@@ -568,6 +620,7 @@ function updDemon(e,dt,P){
     if(e.t<=0)e.state='hover';
   }
 }
+/** IA del esqueleto: avance lento y mandoble telegrafiado de 0.5 s. */
 function updSkeleton(e,dt,P){
   e.ph+=dt*6;
   if(e.state==='rise'){
@@ -578,10 +631,10 @@ function updSkeleton(e,dt,P){
   }
   if(e.state==='walk'){
     const dx=P.x-e.x,dy=P.y+e.tyOff*.3-e.y,d=Math.hypot(dx,dy);
-    if(d>1){e.x+=dx/d*55*dt;e.y+=dy/d*40*dt}
+    if(d>1){const sp=EDEF.skeleton.speed;e.x+=dx/d*sp*dt;e.y+=dy/d*sp*.73*dt}
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;
-    if(e.atkCd<=0&&Math.abs(dx)<58&&Math.abs(dy)<28){e.state='wind';e.t=.5}
+    if(e.atkCd<=0&&Math.abs(dx)<68&&Math.abs(dy)<32){e.state='wind';e.t=.5}
   }else if(e.state==='wind'){
     e.t-=dt;
     if(e.t<=0){e.state='swipe';e.t=.14;e.hitDone=false;S.swing()}
@@ -602,16 +655,18 @@ function startBoss(){G.bossStarted=true;
   G.boss=b;Music.mode=1;S.roar();
   banner('NECROMANTE','EL QUE INVOCÓ LA MUERTE',3);
 }
+/** Secuencia de muerte del jefe: temblor creciente, explosión verde, almas, cofre y victoria. */
 function bossDefeat(){const b=G.boss;
   b.state='die';b.t=0;
-  G.slowmo=1.2;G.shake+=10;S.roar();
+  G.slowmo=Math.max(G.slowmo,1.2);addShake(10);S.roar();
   banner('¡EL NECROMANTE HA CAÍDO!','su magia se dispersa en almas',3.5);
   G.winT=5.8;Music.stop();
   for(const e of G.enemies)if(e!==b&&!e.gone&&e.state!=='die'){e.state='die';e.t=0}
 }
+/** Avanza la fase del jefe: pausa de idle, slow-mo, sacudida y burst púrpura. */
 function bossPhase(b,n){b.phase=n;b.state='idle';b.t=1.2;
   banner('FASE '+['','I','II','III'][n],'',1.6);
-  S.phase();G.shake+=8;burst(b.x,b.y-30,24,'#a5f',260);
+  S.phase();addShake(8);burst(b.x,b.y-30,24,'#a5f',260);
 }
 function bossChoose(b,d){
   const opts=[];
@@ -635,6 +690,7 @@ function bossChoose(b,d){
 function lobCloud(x,y,z,tx,ty){const T=.8,g=520;
   G.proj.push({x,y,z,vx:(tx-x)/T,vy:(ty-y)/T,vz:(.5*g*T*T-z)/T,g,r:10,dmg:0,type:'cloudlob',life:2});
 }
+/** IA del Necromante final: tres fases, invocación en grupo de esqueletos y ataques con proyectiles. */
 function updBoss(b,dt,P){
   b.ph+=dt*3;
   if(b.state==='die'){b.t+=dt;
@@ -672,9 +728,11 @@ function updBoss(b,dt,P){
   }else if(b.state==='summon'){
     b.t-=dt;
     if(!b.castDone&&b.t<.7){b.castDone=true;
-      let n=b.phase>=3?3:2;
+      /* v0.9.7: invocación en grupo (3-5 esqueletos de una vez); junto con el
+         director ambiental la arena puede picar hasta ~12 enemigos */
+      let n=2+b.phase;
       const alive=G.enemies.filter(e=>e.type==='skeleton'&&!e.gone&&e.state!=='die').length;
-      n=Math.min(n,Math.max(0,5-alive));
+      n=Math.min(n,Math.max(0,6-alive));
       for(let i=0;i<n;i++)
         addEnemy('skeleton',clamp(P.x+rnd(-260,260),arenaMin,LEVEL_W-40),rnd(FLOOR_TOP+16,FLOOR_BOT-10),{state:'rise'});
       S.summon();
@@ -729,6 +787,7 @@ function updGhost(e,dt,P){
     e.atkCd=1.2;hurtPlayer(8,e.x);
   }
 }
+/** IA del hombre lobo (y alfa): órbita, embestida telegrafiada y enfurece bajo 40 % de vida. */
 function updWolf(e,dt,P){const big=e.type==='wolfalpha';
   const base=EDEF[e.type].speed*(e.slow>0?.5:1);
   const enr=!big&&e.hp<e.maxhp*.4;
@@ -743,7 +802,7 @@ function updWolf(e,dt,P){const big=e.type==='wolfalpha';
     e.x+=mvx/ml*sp*dt;e.y+=mvy/ml*sp*dt;
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;
-    if(e.atkCd<=0&&d<260){e.state='lungeW';e.t=.35;e.lungeCd=big?1.6:(enr?.9:1.5)}
+    if(e.atkCd<=0&&d<310){e.state='lungeW';e.t=.35;e.lungeCd=big?1.6:(enr?.9:1.5)}
   }else if(e.state==='lungeW'){
     e.t-=dt;
     if(e.t<=0){const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
@@ -757,6 +816,7 @@ function updWolf(e,dt,P){const big=e.type==='wolfalpha';
     e.t-=dt;if(e.t<=0){e.state='stalk';e.atkCd=e.lungeCd}
   }
 }
+/** IA del orco-gorila: levanta los brazos (windup) y barre con brazos larguísimos. */
 function updOrc(e,dt,P){
   const sp=EDEF.orc.speed*(e.slow>0?.5:1);
   e.ph+=dt*6;
@@ -765,7 +825,7 @@ function updOrc(e,dt,P){
     if(d>1){e.x+=dx/d*sp*dt;e.y+=dy/d*sp*dt}
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;
-    if(e.atkCd<=0&&Math.abs(dx)<75&&Math.abs(dy)<32){e.state='wind';e.t=.5}
+    if(e.atkCd<=0&&Math.abs(dx)<88&&Math.abs(dy)<36){e.state='wind';e.t=.5}
   }else if(e.state==='wind'){
     e.t-=dt;if(e.t<=0){e.state='swipe';e.t=.15;e.hitDone=false;S.swing()}
   }else if(e.state==='swipe'){
@@ -775,6 +835,7 @@ function updOrc(e,dt,P){
     e.t-=dt;if(e.t<=0)e.state='walk';
   }
 }
+/** IA de la gorgona: mantiene distancia, lanza 2 serpientes teledirigidas y mira que petrifica. */
 function updGorgon(e,dt,P){
   const sp=EDEF.gorgon.speed*(e.slow>0?.5:1);
   e.ph+=dt*5;
@@ -785,8 +846,8 @@ function updGorgon(e,dt,P){
     else e.y+=Math.sin(e.ph)*30*dt;
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;e.shootCd-=dt;
-    if(e.shootCd<=0&&d<420){e.state='snake';e.t=.4;e.shootCd=3+rnd(1.5)}
-    else if(e.atkCd<=0&&d<260&&Math.abs(P.y-e.y)<120){e.state='gaze';e.t=.6}
+    if(e.shootCd<=0&&d<455){e.state='snake';e.t=.4;e.shootCd=3+rnd(1.5)}
+    else if(e.atkCd<=0&&d<295&&Math.abs(P.y-e.y)<120){e.state='gaze';e.t=.6}
   }else if(e.state==='snake'){
     e.t-=dt;
     if(e.t<=0){
@@ -810,18 +871,22 @@ function updGorgon(e,dt,P){
     }
   }
 }
+/** IA del dragón: vuelo, aliento cónico telegrafiado, cola y rasante que deja fuego a su paso. */
 function updDragon(e,dt,P){
   const sp=EDEF.dragon.speed*(e.slow>0?.5:1);
   e.ph+=dt*4;
-  e.z=lerp(e.z||0,64+Math.sin(e.ph)*6,Math.min(1,dt*3));
+  /* v0.9.7: la cabeza se inclina hacia el suelo al cargar/soltar aliento y en la rasante */
+  e.headDown=(e.state==='breath'||e.state==='flame'||e.state==='passW'||e.state==='pass')?1:0;
+  if(e.state!=='pass'&&e.state!=='passW')e.z=lerp(e.z||0,64+Math.sin(e.ph)*6,Math.min(1,dt*3));
   if(e.state==='fly'){
     const tx=P.x+(e.side||1)*180;
     e.x+=clamp(tx-e.x,-sp,sp)*dt;
     e.y+=clamp(P.y-e.y,-60,60)*dt*.7;
     e.facing=P.x>e.x?1:-1;
-    e.atkCd-=dt;
-    if(e.atkCd<=0&&Math.abs(e.x-P.x)<300){
+    e.atkCd-=dt;e.passCd=Math.max(0,(e.passCd||0)-dt);
+    if(e.atkCd<=0&&Math.abs(e.x-P.x)<335){
       if(Math.abs(e.x-P.x)<140&&Math.random()<.3){e.state='tail';e.t=.4;e.hitDone=false}
+      else if(e.passCd<=0&&Math.abs(e.x-P.x)>150&&Math.random()<.55){e.state='passW';e.t=.55;e.pdir=P.x>=e.x?1:-1}
       else{e.state='breath';e.t=.7}
     }
     if(Math.random()<dt*.1)e.side*=-1;
@@ -830,9 +895,10 @@ function updDragon(e,dt,P){
     if(e.t<=0){e.state='flame';e.t=.5;e.hitDone=false;S.shoot()}
   }else if(e.state==='flame'){
     e.t-=dt;
-    /* las partículas nacen en la boca (anclaje en el aire: e.y-e.z) y caen en arco hacia el cono */
+    /* el cono sale inclinado hacia el suelo: partículas nacidas en la boca (anclaje en
+       el aire: e.y-e.z) con caída marcada hacia el piso */
     for(let i=0;i<3;i++)
-      G.parts.push({x:e.x+e.facing*32+rnd(-4,4),y:e.y-(e.z||0)-40+rnd(-6,6),vx:e.facing*rnd(200,320),vy:rnd(0,50),life:.32,max:.32,c:Math.random()<.5?'#f80':'#fc0',s:rnd(2,5),g:150});
+      G.parts.push({x:e.x+e.facing*32+rnd(-4,4),y:e.y-(e.z||0)-40+rnd(-6,6),vx:e.facing*rnd(160,300),vy:rnd(60,160),life:.32,max:.32,c:Math.random()<.5?'#f80':'#fc0',s:rnd(2,5),g:150});
     if(!e.hitDone){
       const dx=(P.x-e.x)*e.facing,dy=P.y-e.y;
       if(dx>0&&dx<260&&Math.abs(dy)<dx*.4+18&&P.invuln<=0&&P.state!=='dead'){
@@ -840,6 +906,26 @@ function updDragon(e,dt,P){
       }
     }
     if(e.t<=0){e.state='fly';e.atkCd=2.2}
+  }else if(e.state==='passW'){
+    /* rasante (v0.9.7): telegrafía — baja la cabeza y ruge antes de cruzar la arena */
+    e.t-=dt;
+    if(Math.random()<.5)dust(e.x,e.y,1);
+    if(e.t<=0){e.state='pass';e.t=1.15;e.hitDone=false;e.fireT=0;S.roar()}
+  }else if(e.state==='pass'){
+    /* pasada rasante a baja altura quemando a su paso: impacto directo (el salto la
+       esquiva) + fuego en el suelo tras de sí */
+    e.t-=dt;
+    e.z=lerp(e.z,14,Math.min(1,dt*6));
+    e.x+=e.pdir*430*dt;
+    for(let i=0;i<2;i++)
+      G.parts.push({x:e.x+e.pdir*20+rnd(-6,6),y:e.y-6-rnd(0,10),vx:e.pdir*rnd(60,160),vy:rnd(20,80),life:.3,max:.3,c:Math.random()<.5?'#f80':'#fc0',s:rnd(2,5),g:120});
+    e.fireT-=dt;
+    if(e.fireT<=0&&Math.abs(e.x-P.x)<430){e.fireT=.22;
+      G.clouds.push({x:e.x-e.pdir*30,y:clamp(e.y+rnd(-14,14),FLOOR_TOP+8,FLOOR_BOT-6),r:36,type:'fire',life:2.2,max:2.2,t:0,warn:.25,track:0,dmg:8,tick:0});}
+    if(!e.hitDone&&Math.abs(P.x-e.x)<70&&Math.abs(P.y-e.y)<55&&P.z<26&&P.invuln<=0&&P.state!=='dead'){
+      e.hitDone=true;hurtPlayer(16,e.x,{burn:2.5});
+    }
+    if(e.t<=0||e.x<60||e.x>LEVEL_W-60){e.state='fly';e.atkCd=2.4;e.passCd=7}
   }else if(e.state==='tail'){
     e.t-=dt;
     if(!e.hitDone&&Math.abs(P.x-e.x)<90&&Math.abs(P.y-e.y)<40){e.hitDone=true;
@@ -848,13 +934,15 @@ function updDragon(e,dt,P){
   }
 }
 /* ---------- IA: Death Knight ---------- */
+/** El Death Knight paraphea el ataque del jugador: lo aturde y contraataca. */
 function dkParry(e){const P=G.p;
-  S.parry();G.slowmo=Math.max(G.slowmo,.3);G.shake+=4;
+  S.parry();G.slowmo=Math.max(G.slowmo,.3);addShake(4);
   burst((e.x+P.x)/2,P.y-30,14,'#bfe8ff',200);
   addText(P.x,P.y-64,'¡PARRY!','#bfe8ff');
   P.state='hurt';P.t=0;P.kb=sgn(P.x-e.x||1)*220;P.invuln=0;P.parryT=0;
   e.state='riposte';e.t=.45;
 }
+/** IA del Death Knight: combo de montante, guardia pareable, salto-onda, embestida e invocación. */
 function updDK(e,dt,P){
   const sp=EDEF.deathknight.speed*(e.slow>0?.5:1);
   e.ph+=dt*8;
@@ -868,7 +956,7 @@ function updDK(e,dt,P){
       addText(e.x,e.y-70,'¡Levántate!','#f66');
       if(G.enemies.filter(x=>!x.gone&&x.state!=='die').length<10)riseSkeletons(2);
     }
-    if(e.atkCd<=0&&d<95){
+    if(e.atkCd<=0&&d<112){
       const r=Math.random();
       if(r<.45){e.state='combo';e.comboPhase=0;e.comboStep=0;e.t=.32}
       else if(r<.7){e.state='guard';e.t=.7}
@@ -904,7 +992,7 @@ function updDK(e,dt,P){
     if(e.z<=0){
       e.z=0;e.vz=0;
       G.fx.push({k:'nova',x:e.x,y:e.y,r:90,t:.3,max:.3});
-      S.heavy();G.shake+=4;dust(e.x,e.y,10);
+      S.heavy();addShake(4);dust(e.x,e.y,10);
       if(P.z<20&&Math.hypot(P.x-e.x,P.y-e.y)<95&&P.invuln<=0&&P.state!=='dead'){
         if(P.parryT>0)doParry(e);else hurtPlayer(14,e.x);
       }
@@ -922,6 +1010,7 @@ function updDK(e,dt,P){
   }
 }
 /* ---------- IA: enemigos con identidad por zona (v0.8) ---------- */
+/** IA del jabalí: deambula y embiste en su carril (pareable); queda agotado tras embestir. */
 function updBoar(e,dt,P){
   const sp=EDEF.boar.speed*(e.slow>0?.5:1);
   e.ph+=dt*(e.state==='charge'?22:8);
@@ -930,7 +1019,7 @@ function updBoar(e,dt,P){
     if(d>90){e.x+=dx/d*sp*dt;e.y+=dy/d*sp*dt*.7}
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;
-    if(e.atkCd<=0&&d<430&&Math.abs(dy)<55&&P.state!=='dead'){e.state='chargeW';e.t=.45}
+    if(e.atkCd<=0&&d<480&&Math.abs(dy)<62&&P.state!=='dead'){e.state='chargeW';e.t=.45}
   }else if(e.state==='chargeW'){
     e.t-=dt;
     if(Math.random()<.5)dust(e.x+e.facing*12,e.y,1);
@@ -966,6 +1055,7 @@ function updDryad(e,dt,P){
   }
   if(e.atkCd<=0&&d<e.r+26&&P.invuln<=0&&P.state!=='dead'){e.atkCd=1.8;hurtPlayer(EDEF.dryad.dmg,e.x)}
 }
+/** IA de la puma: acecha sigilosa, salta al acecho y queda expuesta tras el salto. */
 function updPuma(e,dt,P){
   const sp=EDEF.puma.speed*(e.slow>0?.5:1);
   e.ph+=dt*(e.state==='lunge'?18:6);
@@ -976,7 +1066,7 @@ function updPuma(e,dt,P){
     else e.y+=Math.sin(e.ph)*26*dt;
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;
-    if(e.atkCd<=0&&d<320&&P.state!=='dead'){e.state='crouch';e.t=.5}
+    if(e.atkCd<=0&&d<370&&P.state!=='dead'){e.state='crouch';e.t=.5}
   }else if(e.state==='crouch'){
     e.t-=dt;
     if(e.t<=0){const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
@@ -1001,6 +1091,7 @@ function updSpore(e,dt,P){
     e.atkCd=1.5;hurtPlayer(EDEF.spore.dmg,e.x,{poison:1});
   }
 }
+/** IA del golem de brasas: tanque lento cuyo golpe aplica quemadura. */
 function updGolem(e,dt,P){
   const sp=EDEF.golem.speed*(e.slow>0?.5:1);
   e.ph+=dt*4;
@@ -1009,7 +1100,7 @@ function updGolem(e,dt,P){
     if(d>70){e.x+=dx/d*sp*dt;e.y+=dy/d*sp*dt*.7}
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;
-    if(e.atkCd<=0&&Math.abs(dx)<85&&Math.abs(dy)<38){e.state='wind';e.t=.6}
+    if(e.atkCd<=0&&Math.abs(dx)<96&&Math.abs(dy)<42){e.state='wind';e.t=.6}
   }else if(e.state==='wind'){
     e.t-=dt;
     if(Math.random()<.4)G.parts.push({x:e.x+rnd(-10,10),y:e.y-rnd(6,30),vx:rnd(-15,15),vy:-rnd(30,60),life:.4,max:.4,c:'#f80',s:2.5,g:0});
@@ -1021,16 +1112,17 @@ function updGolem(e,dt,P){
     e.t-=dt;if(e.t<=0)e.state='walk';
   }
 }
+/** IA de la mano del pantano: oculta en el fango, arrebata (root) y se retira vulnerable. */
 function updHand(e,dt,P){
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
   e.facing=dx>0?1:-1;
   if(e.state==='hide'){
     e.atkCd-=dt;
-    if(e.atkCd<=0&&d<95&&P.state!=='dead'){e.state='grabW';e.t=.5;noise(.2,.14,'lowpass',300,120)}
+    if(e.atkCd<=0&&d<120&&P.state!=='dead'){e.state='grabW';e.t=.5;noise(.2,.14,'lowpass',300,120)}
   }else if(e.state==='grabW'){
     e.t-=dt;
     if(e.t<=0){
-      if(d<125&&P.invuln<=0&&P.state!=='dead'){
+      if(d<148&&P.invuln<=0&&P.state!=='dead'){
         if(P.parryT>0)doParry(e);
         else hurtPlayer(EDEF.hand.dmg,e.x,{root:.8});
       }
@@ -1059,6 +1151,7 @@ function updWight(e,dt,P){
     burst(e.x,e.y-20,4,'#6f6',80);
   }
 }
+/** IA del portador de la lámpara: mantiene distancia y su burst marca al jugador (+30 % daño). */
 function updLantern(e,dt,P){
   const sp=EDEF.lantern.speed*(e.slow>0?.5:1);
   e.ph+=dt*5;
@@ -1069,13 +1162,13 @@ function updLantern(e,dt,P){
     else e.y+=Math.sin(e.ph)*20*dt;
     e.facing=P.x>e.x?1:-1;
     e.atkCd-=dt;
-    if(e.atkCd<=0&&d<210&&P.state!=='dead'){e.state='raise';e.t=.45}
+    if(e.atkCd<=0&&d<245&&P.state!=='dead'){e.state='raise';e.t=.45}
   }else if(e.state==='raise'){
     e.t-=dt;
     if(e.t<=0){
       G.fx.push({k:'nova',x:e.x,y:e.y,r:150,t:.35,max:.35,c:'255,80,60'});
       noise(.2,.14,'bandpass',500,900);
-      if(d<190&&P.invuln<=0&&P.state!=='dead'){
+      if(d<202&&P.invuln<=0&&P.state!=='dead'){
         if(P.parryT>0)doParry(e);
         else hurtPlayer(EDEF.lantern.dmg,e.x,{mark:3.5});
       }
@@ -1103,11 +1196,12 @@ function updCatapult(e,dt,P){
     }
   }
 }
+/** IA de la gárgola: emboscada como estatua, despierta, escupe 3 descargas y queda frágil. */
 function updGargoyle(e,dt,P){
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
   if(e.state==='perch'){
     e.atkCd-=dt;
-    if(e.atkCd<=0&&d<110&&P.state!=='dead'){e.state='awake';e.t=.6;S.summon()}
+    if(e.atkCd<=0&&d<145&&P.state!=='dead'){e.state='awake';e.t=.6;S.summon()}
   }else if(e.state==='awake'){
     e.t-=dt;
     if(e.t<=0){e.state='spit';e.t=.55;e.spitN=3;e.shootCd=.1}
@@ -1127,6 +1221,7 @@ function updGargoyle(e,dt,P){
   }
 }
 /* ---------- bucle de enemigos ---------- */
+/** Loop de enemigos por frame: IA por tipo, separación y daño de contacto. */
 function updateEnemies(dt){const P=G.p;
   for(const e of G.enemies){
     if(e.gone)continue;
@@ -1148,7 +1243,7 @@ function updateEnemies(dt){const P=G.p;
           e.blasted=true;
           G.fx.push({k:'nova',x:e.x,y:e.y-24,r:220,t:.5,max:.5,c:'110,255,130'});
           burst(e.x,e.y-26,44,'#7f5',320);burst(e.x,e.y-26,24,'#cfc',220);
-          G.shake+=20;G.hitstop=.12;
+          addShake(20);addHitstop(.12);
           for(let i=0;i<14;i++)
             G.parts.push({x:e.x+rnd(-34,34),y:e.y-rnd(6,56),vx:rnd(-40,40),vy:-rnd(70,150),
               life:1.8,max:1.8,c:i%3?'#8f8':'#dfc',s:3,g:-30});
@@ -1238,9 +1333,10 @@ function aimTarget(P,maxD){let best=null,bd=maxD||460;
 function shootVec(P,ang,sp,dmg,type,extra){
   G.proj.push(Object.assign({x:P.x+P.facing*12,y:P.y,z:P.z+26,
     vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp*.6,vz:0,r:8,dmg,type,friendly:1,life:1.3},extra||{}))}
+/** Explosión de la bola de fuego: daño en área (radio 85) a los enemigos cercanos. */
 function fireExplode(pr){const dm=G.p.st.dmg,r=85;
   G.fx.push({k:'nova',x:pr.x,y:pr.y,r,t:.35,max:.35,c:'255,140,40'});
-  burst(pr.x,pr.y,16,'#f80',220);S.heavy();G.shake+=6;
+  burst(pr.x,pr.y,16,'#f80',220);S.heavy();addShake(6);
   for(const e of G.enemies){if(e.gone||e.state==='die')continue;
     if(Math.hypot(e.x-pr.x,e.y-pr.y)<r+e.r)abDamage(e,26*dm,sgn(e.x-pr.x||1)*200)}}
 /* disparos/hechizos por clase (golpe fuerte y débil a distancia) */
@@ -1264,7 +1360,7 @@ const CLASS_FIRE={
     const base=t?Math.atan2((t.y-P.y)*.6,t.x-P.x):(P.facing>0?0:Math.PI);
     for(let i=-1;i<=1;i++)shootVec(P,base+i*.14,540,def.dmg*P.st.dmg,'parrow',{life:1.2});
     noise(.09,.1,'bandpass',1200,2400)},
-  heal(P,def){P.healCd=def.cd||5;P.hp=Math.min(P.maxhp,P.hp+30);P.poison=0;P.burn=0;
+  heal(P,def){P.hp=Math.min(P.maxhp,P.hp+30);P.poison=0;P.burn=0;
     addText(P.x,P.y-64,'+30','#7d7');burst(P.x,P.y-24,16,'#ffe9a0',170);
     G.fx.push({k:'aura',x:P.x,y:P.y-20,r:95,t:.4,max:.4,follow:1});
     if(AC){tone(659,659,.1,'triangle',.12);tone(988,988,.16,'triangle',.1,AC.currentTime+.1)}
@@ -1273,15 +1369,16 @@ const CLASS_FIRE={
       if(Math.hypot(e.x-P.x,e.y-P.y)<95+e.r)abDamage(e,10*dm,sgn(e.x-P.x||1)*120)}},
   smite(P,def){const dm=P.st.dmg;
     G.fx.push({k:'nova',x:P.x,y:P.y-10,r:100,t:.35,max:.35,c:'255,220,140',follow:1,oy:-10});
-    S.heavy();G.shake+=4;burst(P.x,P.y-16,14,'#ffe9a0',200);
+    S.heavy();addShake(4);burst(P.x,P.y-16,14,'#ffe9a0',200);
     for(const e of G.enemies){if(e.gone||e.state==='die')continue;
       if(Math.hypot(e.x-P.x,e.y-P.y)<100+e.r)abDamage(e,14*dm,sgn(e.x-P.x||1)*180)}},
   thorns(P,def){const dm=P.st.dmg;
     G.fx.push({k:'thorn',x:P.x,y:P.y-10,r:115,t:.4,max:.4,follow:1,oy:-10});
-    S.heavy();G.shake+=3;
+    S.heavy();addShake(3);
     for(const e of G.enemies){if(e.gone||e.state==='die')continue;
       if(Math.hypot(e.x-P.x,e.y-P.y)<115+e.r){e.slow=1.6;abDamage(e,14*dm,0)}}},
 };
+/** Loop de proyectiles: movimiento, colisión con jugador/enemigos, desvíos por parry y caducidad. */
 function updateProj(dt){const P=G.p;
   for(const pr of G.proj){
     pr.life-=dt;
@@ -1294,7 +1391,7 @@ function updateProj(dt){const P=G.p;
         else if(pr.type==='pfire')fireExplode(pr);
         else if(pr.type==='rock'){
           G.fx.push({k:'nova',x:pr.x,y:pr.y,r:60,t:.3,max:.3,c:'190,150,100'});
-          dust(pr.x,pr.y,10);noise(.18,.16,'lowpass',350,90);G.shake+=3;
+          dust(pr.x,pr.y,10);noise(.18,.16,'lowpass',350,90);addShake(3);
           if(P.state!=='dead'&&P.invuln<=0&&P.z<25&&Math.abs(P.x-pr.x)<60&&Math.abs(P.y-pr.y)<44)hurtPlayer(pr.dmg,pr.x);
         }
         pr.life=0;continue;
@@ -1353,6 +1450,7 @@ function updateProj(dt){const P=G.p;
   G.proj=G.proj.filter(p=>p.life>0);
 }
 /* ---------- nubes AoE (veneno / muerte) ---------- */
+/** Actualiza las nubes de peligro (veneno/fuego/muerte): tick de daño al jugador y caducidad. */
 function updateClouds(dt){const P=G.p;
   for(const c of G.clouds){
     c.t+=dt;c.life-=dt;
@@ -1365,9 +1463,10 @@ function updateClouds(dt){const P=G.p;
     if(c.tick<=0&&P.state!=='dead'&&Math.abs(P.x-c.x)<c.r*.85&&Math.abs(P.y-c.y)<c.r*.7){
       c.tick=.5;
       if(c.type==='death')hurtPlayer(c.dmg*.5,null,{noKb:true});
+      else if(c.type==='fire')hurtPlayer(c.dmg*.5,null,{noKb:true,burn:2});
       else hurtPlayer(c.dmg*.5,null,{noKb:true,poison:1.5});
     }
-    if(Math.random()<.4)G.parts.push({x:c.x+rnd(-c.r*.7,c.r*.7),y:c.y+rnd(-c.r*.3,c.r*.3),vx:rnd(-10,10),vy:rnd(-30,-10),life:.6,max:.6,c:c.type==='death'?'#73a':'#5d5',s:rnd(2,5),g:-20});
+    if(Math.random()<.4)G.parts.push({x:c.x+rnd(-c.r*.7,c.r*.7),y:c.y+rnd(-c.r*.3,c.r*.3),vx:rnd(-10,10),vy:rnd(-30,-10),life:.6,max:.6,c:c.type==='death'?'#73a':c.type==='fire'?'#f80':'#5d5',s:rnd(2,5),g:-20});
   }
   G.clouds=G.clouds.filter(c=>c.life>0);
 }
@@ -1412,11 +1511,15 @@ function rollGemTier(){let r=rnd(100);
 function dropGem(x,y,mult,n=1){for(let i=0;i<n;i++){const t=rollGemTier();
   G.gems.push({x:x+rnd(-16,16),y:y+rnd(-10,10),vx:rnd(-70,70),vy:rnd(-50,50),
     tier:t,val:GEM_TIERS[t].v*mult,bob:rnd(TAU),life:22})}}
+/* anti-farm (v0.9.6): pasivo de Nv 12 las gemas dan XP decreciente — farmar deja de rentar.
+   La llegada a la arena (Nv 10-12) no se ve afectada. */
+function xpDecay(){const l=G.lvl;return l<=12?1:Math.max(.5,1-(l-12)*.05)}
 function gainXp(v){G.xp+=v;
   while(G.xp>=xpNeed(G.lvl)){G.xp-=xpNeed(G.lvl);G.lvl++;G.pending++}
   if(G.pending>0&&G.state==='play')openLevelUp();
 }
-function openLevelUp(){G.state='levelup';G.cards=buildChoices();G.cardRects=null;
+/** Abre la pantalla de nivel-up con 3 cartas aleatorias y reinicia la selección de carta. */
+function openLevelUp(){G.state='levelup';G.cards=buildChoices();G.cardRects=null;G.cardSel=0;G.lvLock=.2;
   if(AC){tone(784,784,.1,'square',.12);tone(1047,1047,.12,'square',.12,AC.currentTime+.1);
     tone(1319,1319,.16,'square',.12,AC.currentTime+.2)}
 }
@@ -1425,15 +1528,15 @@ const UPG=[
  {id:'dmg',name:'Filo',desc:'+15% de daño',max:5,icon:'sword'},
  {id:'aspd',name:'Agilidad',desc:'+15% velocidad de ataque',max:4,icon:'haste'},
  {id:'vigor',name:'Vigor',desc:'+25 de vida máxima',max:4,icon:'heart'},
- {id:'regen',name:'Regeneración',desc:'recuperas 0.6 de vida por segundo',max:3,icon:'leaf'},
+ {id:'regen',name:'Regeneración',desc:'recuperas 0.1 de vida por segundo por nivel',max:3,icon:'leaf'},
  {id:'magnet',name:'Imán',desc:'+55 de radio de gema',max:3,icon:'magnet'},
  {id:'parry',name:'Guarda fina',desc:'+35% ventana de parry',max:2,icon:'shield'},
- {id:'ray',name:'Rayo',desc:'un rayo cae sobre un enemigo',max:4,icon:'zap',ab:true},
- {id:'nova',name:'Nova de fuego',desc:'anillo de fuego que empuja',max:4,icon:'fire',ab:true},
- {id:'ice',name:'Aliento de hielo',desc:'chorro de hielo que ralentiza',max:4,icon:'snow',ab:true},
- {id:'orbit',name:'Espadas orbitantes',desc:'espadas giran a tu alrededor',max:4,icon:'orbit',ab:true},
- {id:'aura',name:'Aura sagrada',desc:'daño continuo a tu alrededor',max:4,icon:'aura',ab:true},
- {id:'arrow',name:'Flecha astral',desc:'dispara al enemigo más cercano',max:4,icon:'arrow',ab:true},
+ {id:'ray',name:'Rayo',desc:'un rayo cae sobre un enemigo',max:4,icon:'zap',ab:true,nx:['+1 cadena de rayo (16 dmg)','rayo principal 38 dmg','2 cadenas de rayo (24)']},
+ {id:'nova',name:'Nova de fuego',desc:'anillo de fuego que empuja',max:4,icon:'fire',ab:true,nx:['radio 130 · daño 24','radio 150 · daño 30','radio 170 · daño 36']},
+ {id:'ice',name:'Aliento de hielo',desc:'chorro de hielo que ralentiza',max:4,icon:'snow',ab:true,nx:['daño 20 · ralentiza 1.8s','daño 25 · ralentiza 2.1s','daño 30 · ralentiza 2.4s']},
+ {id:'orbit',name:'Espadas orbitantes',desc:'espadas giran a tu alrededor',max:4,icon:'orbit',ab:true,nx:['2 espadas · daño 18','3 espadas · daño 22','4 espadas · daño 26']},
+ {id:'aura',name:'Aura sagrada',desc:'daño continuo a tu alrededor',max:4,icon:'aura',ab:true,nx:['radio 84 · daño 7','radio 96 · daño 9','radio 108 · daño 11']},
+ {id:'arrow',name:'Flecha astral',desc:'dispara al enemigo más cercano',max:4,icon:'arrow',ab:true,nx:['daño 16 · cd 1.1 s','daño 20 · cd 0.85 s','daño 24 · cd 0.6 s']},
 ];
 function upgCur(id){const P=G.p;return P.st.lv[id]!==undefined?P.st.lv[id]:P.ab[id]}
 function buildChoices(){
@@ -1441,6 +1544,7 @@ function buildChoices(){
   for(let i=pool.length-1;i>0;i--){const j=rnd(i+1)|0;const t=pool[i];pool[i]=pool[j];pool[j]=t}
   return pool.slice(0,3);
 }
+/** Aplica la carta de mejora elegida (stat o habilidad) y avanza la cola de nivel-ups. */
 function pickUpgrade(i){
   const u=G.cards&&G.cards[i];if(!u)return;
   const P=G.p,st=P.st;
@@ -1456,7 +1560,7 @@ function pickUpgrade(i){
     else if(u.id==='dmg')st.dmg=1+.15*st.lv.dmg;
     else if(u.id==='aspd')st.aspd=1+.15*st.lv.aspd;
     else if(u.id==='vigor'){P.maxhp+=25;P.hp+=25}
-    else if(u.id==='regen')st.regen=(P.cls.regen||0)+.6*st.lv.regen;
+    else if(u.id==='regen')st.regen=(P.cls.regen||0)+.1*st.lv.regen;
     else if(u.id==='magnet')st.magnet=70+55*st.lv.magnet;
     else if(u.id==='parry'){st.pw=1+.35*st.lv.parry;st.pc=1-.2*st.lv.parry}
   }
@@ -1465,6 +1569,7 @@ function pickUpgrade(i){
   G.pending--;G.cards=null;G.cardRects=null;
   if(G.pending>0)openLevelUp();else G.state='play';
 }
+/** Atrae y recoge las gemas de XP según el radio de imán del jugador. */
 function updateGems(dt){const P=G.p;
   for(const g of G.gems){
     g.life-=dt;g.bob+=dt*5;
@@ -1474,7 +1579,7 @@ function updateGems(dt){const P=G.p;
       const pull=lerp(60,320,1-d/P.st.magnet);
       g.x+=dx/d*pull*dt;g.y+=dy/d*pull*dt;
     }
-    if(d<18&&P.state!=='dead'){g.life=0;gainXp(g.val);
+    if(d<18&&P.state!=='dead'){g.life=0;gainXp(g.val*xpDecay());
       if(AC){const f=880+(g.tier||0)*140;tone(f,f,.06,'square',.08)}
       burst(g.x,g.y-8,4,GEM_TIERS[g.tier||0].hi,90);
     }
@@ -1491,6 +1596,7 @@ function strikeAt(e,dmg){G.fx.push({k:'bolt',x:e.x,y:e.y,t:.18,max:.18});
   noise(.12,.12,'highpass',2000,700);
   abDamage(e,dmg,0);
 }
+/** Habilidades automáticas (rayo, nova, hielo, orbitantes, aura, flecha astral): cds y efectos. */
 function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
   const dm=P.st.dmg;
   if(ab.orbit>0){
@@ -1559,7 +1665,7 @@ function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
       G.abT.nova=5-.6*ab.nova;
       const r=90+20*ab.nova,dmg=(12+6*ab.nova)*dm;
       G.fx.push({k:'nova',x:P.x,y:P.y-16,r,t:.35,max:.35,follow:1,oy:-16});
-      S.heavy();G.shake+=3;
+      S.heavy();addShake(3);
       for(const e of G.enemies){
         if(e.gone||e.state==='die')continue;
         const d=Math.hypot(e.x-P.x,e.y-P.y);
@@ -1686,13 +1792,14 @@ function drawWeather(){const w=G.weather;
   }
 }
 /* ---------- reset / update global ---------- */
+/** Reinicia todo el estado de la run (jugador, mundo, spawns y jefe) para empezar de cero. */
 function resetGame(){
-  G.state='play';G.t=0;G.camX=0;G.shake=0;G.hitstop=0;G.slowmo=0;
+  G.state='play';G.t=0;G.camX=0;G.shake=0;G.hitstop=0;G.slowmo=0;shakeAcc=0;hitstopAcc=0;
   G.kills=0;G.parries=0;G.playT=0;G.endT=0;G.zone=-1;G.camLock=null;
   G.hurtFlash=0;G.comboHits=0;G.comboT=0;G.banner=null;G.zonePend=null;G.tut=9;
   G.bossStarted=false;G.boss=null;G.winT=0;
   G.enemies=[];G.proj=[];G.clouds=[];G.pickups=[];G.parts=[];G.texts=[];G.eid=0;
-  G.gems=[];G.fx=[];G.xp=0;G.lvl=1;G.pending=0;G.cards=null;G.cardRects=null;G.miniB=null;G.orbA=0;
+  G.gems=[];G.fx=[];G.xp=0;G.lvl=1;G.pending=0;G.cards=null;G.cardRects=null;G.cardSel=0;G.miniB=null;G.orbA=0;
   G.abT={ray:2,nova:3,ice:3,arrow:2,aura:0};
   G.weather={type:'clear',t:0,dur:0};G.wparts=[];G.castleT=0;G.flashT=0;
   G.p=newPlayer();
@@ -1703,19 +1810,33 @@ function resetGame(){
 }
 /* ambient director: keeps 1-3 zone-themed enemies converging on the player (pressure, not loot) */
 let dirCd=0;
+/** Director ambiental: mantiene el objetivo de enemigos de la zona con spawns sesgados a derecha. */
 function updateDirector(dt){
   if(G.breathT>0)G.breathT-=dt;
-  if(G.state!=='play'||G.bossStarted)return;
+  if(G.state!=='play')return;
   const P=G.p;if(!P||P.state==='dead')return;
-  if(G.breathT>0)return;
+  /* v0.9.7: durante el jefe el director no descansa: mantiene presión constante y,
+     entre invocaciones del necromante, deja picos de ~12 enemigos en la arena */
+  const boss=G.bossStarted&&G.boss&&G.boss.state!=='die';
+  if(G.breathT>0&&!boss)return;
   dirCd-=dt;if(dirCd>0)return;
-  const z=zoneAt(P.x);
-  if(nearCount()>=ZONE_TARGET[z])return;
+  if(boss){
+    if(nearCount()>=7)return;
+    const pool=ZONE_POOL[9]||ZONE_POOL[zoneAt(P.x)];
+    const type=pool[(rnd(pool.length))|0];
+    const side=Math.random()<.5?1:-1;
+    const e=addEnemy(type,clamp(P.x+side*(520+rnd(0,140)),40,LEVEL_W-40),rnd(FLOOR_TOP+16,FLOOR_BOT-10));
+    e.ambient=1;
+    dirCd=(1.3+rnd(0,1))/spawnMult();
+    return;
+  }
+  const z=zoneAt(P.x),sm=spawnMult();
+  if(nearCount()>=Math.min(ZONE_TARGET[z]+3,Math.ceil(ZONE_TARGET[z]*sm)))return;
   const pool=ZONE_POOL[z],type=pool[(rnd(pool.length))|0];
-  const face=P.facing||1,side=Math.random()<.75?face:-face;
+  const side=Math.random()<.85?1:-1;
   const e=addEnemy(type,clamp(P.x+side*(520+rnd(0,140)),40,LEVEL_W-40),rnd(FLOOR_TOP+16,FLOOR_BOT-10));
   e.ambient=1;
-  dirCd=1.2+rnd(0,1);
+  dirCd=(1.0+rnd(0,.9))/sm;
 }
 function update(dt){G.playT+=dt;
   G.hurtFlash=Math.max(0,G.hurtFlash-dt);
@@ -1738,12 +1859,19 @@ function update(dt){G.playT+=dt;
   if(G.winT>0){G.winT-=dt;if(G.winT<=0){G.state='win';G.endT=G.playT;S.win()}}
   G.tut=Math.max(0,G.tut-dt);
 }
+/** Teclas globales por estado: navegar/confirmar en level-up, clase en título, pausa y mute. */
 function handleGlobalKeys(){
   if(pressed.mute){muted=!muted;if(master)master.gain.value=muted?0:.5}
   if(G.state==='levelup'){
-    if(pressed.k1)pickUpgrade(0);
-    else if(pressed.k2)pickUpgrade(1);
-    else if(pressed.k3)pickUpgrade(2);
+    /* v0.9.9: navegar con flechas/WASD y confirmar con Z/X/ENTER (además de 1/2/3 y clic).
+       v0.9.11: la confirmación exige que pasen 0.2 s desde el cartel o desde la última
+       tecla pulsada (debounce anti-mash); cualquier tecla reinicia ese bloqueo */
+    const n=G.cards?G.cards.length:3;
+    const canPick=G.lvLock<=0;
+    if(pressed.left||pressed.up){G.cardSel=(G.cardSel+n-1)%n;G.lvLock=.2;if(AC)tone(880,880,.04,'square',.05)}
+    else if(pressed.right||pressed.down){G.cardSel=(G.cardSel+1)%n;G.lvLock=.2;if(AC)tone(880,880,.04,'square',.05)}
+    else if(pressed.atkL||pressed.atkH||pressed.start){if(canPick)pickUpgrade(G.cardSel);else G.lvLock=.2}
+    else if(pressed.k1||pressed.k2||pressed.k3){const i=pressed.k1?0:pressed.k2?1:2;if(canPick)pickUpgrade(i);else G.lvLock=.2}
     return;
   }
   if(G.state==='title'){
@@ -1759,18 +1887,23 @@ function handleGlobalKeys(){
   else if(G.state==='pause'&&pressed.pause)G.state='play';
 }
 /* ---------- bucle principal ---------- */
-let last=performance.now();
+let last=performance.now(),drawErrLogged=false;
+/** Bucle principal rAF: dt con hitstop/slow-mo, update y draw con red de seguridad de contexto. */
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.033,(now-last)/1000);last=now;
   G.t+=dt;
+  if(G.state==='levelup'&&G.lvLock>0)G.lvLock=Math.max(0,G.lvLock-dt);
   handleGlobalKeys();
   let ts=1;
   if(G.slowmo>0){G.slowmo-=dt;ts=.35}
   if(G.hitstop>0){G.hitstop-=dt;ts=0}
   if(G.state==='play')update(dt*ts);
   Music.tick();
-  draw();
+  flushJuice();
+  /* un bug visual nunca debe matar el render: se registra una vez y el stack se
+     recupera para que el siguiente frame dibuje limpio */
+  try{draw()}catch(err){if(!drawErrLogged){drawErrLogged=true;console.error('draw() falló:',err)}resetCtxStack()}
   for(const k in pressed)delete pressed[k];
 }
 requestAnimationFrame(frame);
@@ -2360,6 +2493,7 @@ function drawClassHead(C){
       ctx.restore()}
   }
 }
+/** Dibuja el arma y el escudo del jugador según clase y estado del ataque (incl. visuales de parry). */
 function drawWeapon(P){
   const C=P.cls,w=C.weapon;
   const at=P.state==='attack'?(P.defs[P.atk]||ATTACKS[P.atk]):null;
@@ -2409,7 +2543,7 @@ function drawWeapon(P){
     ctx.restore();
     /* parry del arco: destello de energía delante (el arco retorna antes de la cadena de parry) */
     if(P.state==='parry'){
-      const pk=clamp(P.parryT/.17,0,1),r=8+(1-pk)*12;
+      const pk=clamp(P.parryT/(PARRY_WIN*((P.st&&P.st.pw)||1)),0,1),r=8+(1-pk)*12;
       ctx.save();ctx.translate(11,-27);
       const gg=ctx.createRadialGradient(0,0,1,0,0,r*1.15);
       gg.addColorStop(0,'rgba(120,255,180,'+(.14*pk)+')');gg.addColorStop(1,'rgba(120,255,180,0)');
@@ -2585,14 +2719,14 @@ function drawWeapon(P){
         ctx.beginPath();ctx.moveTo(-5,-5);ctx.lineTo(-1,-7);ctx.lineTo(-3,8);ctx.lineTo(-5,6);ctx.closePath();ctx.fill();
       }
       if(P.parryT>0){
-        const k=1-P.parryT/.17;
+        const k=clamp(1-P.parryT/(PARRY_WIN*((P.st&&P.st.pw)||1)),0,1);
         ctx.strokeStyle='rgba(140,230,255,'+(1-k)+')';ctx.lineWidth=3;
         ctx.beginPath();ctx.arc(0,0,12+k*16,0,TAU);ctx.stroke();
       }
       ctx.restore();
     }else if(C.id==='mage'){
       /* campo de fuerza: óvalo frontal más alto que ancho, crece y se apaga */
-      const pk=clamp(P.parryT/.17,0,1),r=9+(1-pk)*13;
+      const pk=clamp(P.parryT/(PARRY_WIN*((P.st&&P.st.pw)||1)),0,1),r=9+(1-pk)*13;
       ctx.save();ctx.translate(12,-27);
       const fg=ctx.createRadialGradient(0,0,1,0,0,r*1.3);
       fg.addColorStop(0,'rgba(190,240,255,'+(.30*pk+.06)+')');
@@ -2606,7 +2740,7 @@ function drawWeapon(P){
       ctx.restore();
     }else if(C.id==='druid'){
       /* escudo de ramas: mimbre trenzado con hojas en el borde */
-      const pk=clamp(P.parryT/.17,0,1);
+      const pk=clamp(P.parryT/(PARRY_WIN*((P.st&&P.st.pw)||1)),0,1);
       ctx.save();ctx.translate(11,-27);
       ctx.fillStyle='#4a3c28';ctx.beginPath();ctx.arc(0,0,8.5,0,TAU);ctx.fill();
       ctx.save();ctx.beginPath();ctx.arc(0,0,8.5,0,TAU);ctx.clip();
@@ -3280,6 +3414,7 @@ function drawGorgon(e){
   ctx.strokeStyle='#4a6a5a';ctx.lineWidth=.8;
   ctx.beginPath();ctx.moveTo(-1.5,-41.5);ctx.lineTo(1.5,-41.5);ctx.stroke();
 }
+/** Dibuja al dragón: cuerpo, cabeza inclinada al cargar aliento, cono de fuego y rasante. */
 function drawDragon(e){
   ctx.save();ctx.scale(1.45,1.45);
   const flap=Math.sin(e.ph*3)*.5,f=e.facing;
@@ -3342,7 +3477,10 @@ function drawDragon(e){
     ctx.beginPath();ctx.moveTo(sx2,-29);ctx.lineTo(sx2-3-f,-40+Math.abs(i)*2);ctx.lineTo(sx2-1,-30);ctx.closePath();ctx.fill();
     ctx.fillStyle='#9a3a28';
   }
-  /* cuello en S */
+  /* cuello en S; con la cabeza inclinada hacia el suelo al cargar aliento (v0.9.7) */
+  ctx.save();
+  const hd=e.headDown||0;
+  if(hd){ctx.translate(f*26,-36);ctx.rotate(f*.5*hd);ctx.translate(-f*26,36);}
   ctx.strokeStyle='#7a2a20';ctx.lineWidth=9;ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(f*10,-24);
   ctx.quadraticCurveTo(f*26,-36,f*32,-42);ctx.stroke();
@@ -3369,6 +3507,7 @@ function drawDragon(e){
   ctx.beginPath();ctx.ellipse(f*35,-47,1.8,1.3,0,0,TAU);ctx.fill();
   ctx.shadowBlur=0;
   ctx.fillStyle='#3a1408';ctx.fillRect(f*35-.4,-48,.8,2);
+  ctx.restore();
   /* aliento */
   if(e.state==='breath'){
     /* resplandor en la garganta antes del chorro */
@@ -3387,8 +3526,10 @@ function drawDragon(e){
     ctx.beginPath();ctx.arc(f*46,-42,10.5+4*k,-G.t*4,-G.t*4+1.8);ctx.stroke();
   }
   if(e.state==='flame'){
-    /* chorro de fuego arrastrado por el viento: nace en el borde de la boca */
+    /* chorro de fuego arrastrado por el viento: nace en el borde de la boca y el
+       cono sale inclinado hacia el suelo (v0.9.7) */
     const mx=f*46,my=-42;
+    ctx.save();ctx.translate(mx,my);ctx.rotate(f*.42);ctx.translate(-mx,-my);
     const w1=Math.sin(G.t*16),w2=Math.sin(G.t*16+2.1),w3=Math.sin(G.t*16+4.4);
     /* resplandor abrasador en la boca */
     const g0=ctx.createRadialGradient(mx,my,1,mx,my,12);
@@ -3431,6 +3572,7 @@ function drawDragon(e){
       const by=my+(i%2?-1:1)*(3.5+i*1.3)+Math.sin(G.t*11+i*1.9)*2.5;
       ctx.beginPath();ctx.arc(bx,by,1-i*.13,0,TAU);ctx.fill();
     }
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -4177,11 +4319,12 @@ function drawProj(){
     }
   }
 }
+/** Dibuja las nubes de peligro con su anillo de aviso y gradiente según tipo. */
 function drawClouds(){
   for(const c of G.clouds){
     const sx=c.x-G.camX,sy=c.y;
     if(c.warn>0){
-      ctx.strokeStyle='rgba('+(c.type==='death'?'170,90,240':'110,220,90')+','+(.5+.3*Math.sin(G.t*16))+')';
+      ctx.strokeStyle='rgba('+(c.type==='death'?'170,90,240':c.type==='fire'?'255,120,30':'110,220,90')+','+(.5+.3*Math.sin(G.t*16))+')';
       ctx.lineWidth=2;ctx.setLineDash([6,6]);
       ctx.beginPath();ctx.ellipse(sx,sy,c.r,c.r*.45,0,0,TAU);ctx.stroke();
       ctx.setLineDash([]);
@@ -4194,6 +4337,10 @@ function drawClouds(){
       g.addColorStop(0,'rgba(20,5,30,'+(.85*k)+')');
       g.addColorStop(.6,'rgba(120,40,180,'+(.5*k)+')');
       g.addColorStop(1,'rgba(120,40,180,0)');
+    }else if(c.type==='fire'){
+      g.addColorStop(0,'rgba(255,150,30,'+(.75*k)+')');
+      g.addColorStop(.6,'rgba(255,80,10,'+(.45*k)+')');
+      g.addColorStop(1,'rgba(200,40,0,0)');
     }else{
       g.addColorStop(0,'rgba(60,140,50,'+(.7*k)+')');
       g.addColorStop(.6,'rgba(110,220,90,'+(.4*k)+')');
@@ -4283,6 +4430,7 @@ function drawVignette(){
     ctx.fillRect(0,0,W,H);
   }
 }
+/** HUD: vida, XP/gemas, combo, radiales de parry y fuerte, estados y avisos. */
 function drawHUD(){const P=G.p;if(!P)return;
   ctx.fillStyle='rgba(0,0,0,.5)';rr(18,14,224,18,4);ctx.fill();
   const hw=220*clamp(P.hp/P.maxhp,0,1);
@@ -4307,39 +4455,40 @@ function drawHUD(){const P=G.p;if(!P)return;
   else{ctx.fillStyle='rgba(140,230,255,'+(.5+.3*Math.sin(G.t*6))+')';ctx.beginPath();ctx.arc(0,0,4,0,TAU);ctx.fill()}
   ctx.font='9px monospace';ctx.fillStyle='rgba(255,255,255,.6)';ctx.fillText('PARRY',14,3);
   ctx.restore();
-  /* clerigo: cooldown de la palabra sagrada */
-  if(P.cls.id==='cleric'){
-    const hcd=(P.defs.heavy&&P.defs.heavy.cd)||5,ready=P.healCd<=0;
+  /* golpe fuerte: cooldown de todas las clases (clerigo = palabra sagrada) */
+  {
+    const hcd=(P.defs.heavy&&P.defs.heavy.cd)||HEAVY_CD,ready=P.heavyCd<=0;
+    const col=P.cls.id==='cleric'?'150,255,160':'255,190,90';
     ctx.save();ctx.translate(104,58);
-    ctx.strokeStyle=ready?'rgba(150,255,160,.9)':'rgba(150,255,160,.35)';ctx.lineWidth=2;
+    ctx.strokeStyle=ready?'rgba('+col+',.9)':'rgba('+col+',.35)';ctx.lineWidth=2;
     ctx.beginPath();ctx.arc(0,0,8,0,TAU);ctx.stroke();
-    if(!ready){ctx.strokeStyle='rgba(150,255,160,.85)';
-      ctx.beginPath();ctx.arc(0,0,8,-Math.PI/2,-Math.PI/2+TAU*(1-P.healCd/hcd));ctx.stroke()}
+    if(!ready){ctx.strokeStyle='rgba('+col+',.85)';
+      ctx.beginPath();ctx.arc(0,0,8,-Math.PI/2,-Math.PI/2+TAU*(1-P.heavyCd/hcd));ctx.stroke()}
     ctx.font='9px monospace';
     if(ready){
-      ctx.fillStyle='rgba(150,255,160,'+(.5+.3*Math.sin(G.t*6))+')';
+      ctx.fillStyle='rgba('+col+','+(.5+.3*Math.sin(G.t*6))+')';
       ctx.beginPath();ctx.arc(0,0,4,0,TAU);ctx.fill();
-      ctx.fillStyle='rgba(255,255,255,.6)';ctx.fillText('CURA',12,3);
+      ctx.fillStyle='rgba(255,255,255,.6)';ctx.fillText(P.cls.id==='cleric'?'CURA':'FUERTE',12,3);
     }else{
       ctx.font='bold 10px monospace';ctx.fillStyle='rgba(255,255,255,.8)';
-      ctx.fillText(Math.ceil(P.healCd)+'s',12,3);
+      ctx.fillText(Math.ceil(P.heavyCd)+'s',12,3);
     }
     ctx.restore();
   }
   if(P.poison>0){
     ctx.fillStyle='rgba(110,220,90,'+(.7+.3*Math.sin(G.t*8))+')';
     ctx.font='bold 11px monospace';
-    ctx.fillText('VENENO '+P.poison.toFixed(1)+'s',P.cls.id==='cleric'?152:90,62);
+    ctx.fillText('VENENO '+P.poison.toFixed(1)+'s',152,62);
   }
   if(P.burn>0){
     ctx.fillStyle='rgba(255,150,40,'+(.7+.3*Math.sin(G.t*9))+')';
     ctx.font='bold 11px monospace';
-    ctx.fillText('QUEMADURA '+P.burn.toFixed(1)+'s',P.cls.id==='cleric'?152:90,76);
+    ctx.fillText('QUEMADURA '+P.burn.toFixed(1)+'s',152,76);
   }
   if(P.markT>0){
     ctx.fillStyle='rgba(255,90,90,'+(.7+.3*Math.sin(G.t*10))+')';
     ctx.font='bold 11px monospace';
-    ctx.fillText('MARCADO '+P.markT.toFixed(1)+'s · daño +30%',P.cls.id==='cleric'?152:90,90);
+    ctx.fillText('MARCADO '+P.markT.toFixed(1)+'s · daño +30%',152,90);
   }
   if(P.riposte>0){
     ctx.fillStyle='rgba(255,215,106,'+(.6+.4*Math.sin(G.t*14))+')';
@@ -4495,6 +4644,18 @@ function drawPause(){
   ctx.fillText('V: parry · P: continuar · M: silencio',W/2,272);
   ctx.textAlign='left';
 }
+/** Parte un texto en líneas que caben en maxW px con la fuente activa del contexto. */
+function wrapText(s,maxW){
+  const words=s.split(' '),out=[];let cur='';
+  for(const w of words){
+    const t=cur?cur+' '+w:w;
+    if(cur&&ctx.measureText(t).width>maxW){out.push(cur);cur=w}
+    else cur=t;
+  }
+  if(cur)out.push(cur);
+  return out;
+}
+/** Dibuja el overlay de nivel-up: 3 cartas con texto ajustado, selección resaltada y niveles. */
 function drawLevelUp(){
   ctx.fillStyle='rgba(4,4,12,.72)';ctx.fillRect(0,0,W,H);
   ctx.textAlign='center';
@@ -4504,26 +4665,38 @@ function drawLevelUp(){
   ctx.fillText('¡NIVEL '+G.lvl+'!',W/2,110);
   ctx.shadowBlur=0;
   ctx.font='13px monospace';ctx.fillStyle='rgba(230,225,200,.8)';
-  ctx.fillText('elige una mejora   (teclas 1 / 2 / 3 o clic)',W/2,136);
+  ctx.fillText('elige una mejora   (flechas/WASD + Z/X/ENTER · 1/2/3 · clic)',W/2,136);
   const cw=210,ch=200,gap=30,x0=W/2-(cw*3+gap*2)/2,y0=170;
   G.cardRects=[];
   for(let i=0;i<G.cards.length;i++){
-    const u=G.cards[i],x=x0+i*(cw+gap),y=y0;
+    const u=G.cards[i],x=x0+i*(cw+gap),y=y0,sel=i===G.cardSel;
     G.cardRects.push({x,y,w:cw,h:ch});
     ctx.fillStyle='rgba(20,22,34,.95)';rr(x,y,cw,ch,10);ctx.fill();
-    ctx.strokeStyle='rgba(255,215,106,.5)';ctx.lineWidth=2;rr(x,y,cw,ch,10);ctx.stroke();
+    /* v0.9.9: la carta seleccionada resalta (navegación con flechas/WASD) */
+    ctx.strokeStyle=sel?'#ffd76a':'rgba(255,215,106,.5)';ctx.lineWidth=sel?3:2;
+    if(sel){ctx.shadowColor='#ffd76a';ctx.shadowBlur=14}
+    rr(x,y,cw,ch,10);ctx.stroke();
+    ctx.shadowBlur=0;
     ctx.fillStyle='rgba(255,215,106,.9)';
     ctx.font='bold 15px monospace';
     ctx.fillText('['+(i+1)+']',x+cw/2,y+26);
     drawCardIcon(u.icon,x+cw/2,y+72);
     ctx.fillStyle='#e8dcc0';ctx.font='bold 16px Georgia,serif';
-    ctx.fillText(u.name,x+cw/2,y+122);
+    ctx.fillText(u.name,x+cw/2,y+112);
+    /* v0.9.9: el texto se ajusta a la caja (antes las descs largas se salían) */
     ctx.fillStyle='rgba(210,215,225,.85)';ctx.font='11px monospace';
-    ctx.fillText(u.desc,x+cw/2,y+144);
+    let ty=y+130;
+    for(const L of wrapText(u.desc,cw-16)){ctx.fillText(L,x+cw/2,ty);ty+=12}
     const cur=upgCur(u.id);
+    /* v0.9.7: las habilidades dicen QUÉ cambia en este salto de nivel */
+    if(cur>0&&u.nx){
+      ctx.fillStyle='rgba(140,238,255,.9)';ctx.font='9px monospace';
+      ty+=4;
+      for(const L of wrapText('al subir a Nv '+(cur+1)+': '+u.nx[cur-1],cw-16)){ctx.fillText(L,x+cw/2,ty);ty+=10}
+    }
     ctx.fillStyle=u.ab?'#88eeff':'#99ee99';
     ctx.font='bold 12px monospace';
-    ctx.fillText(cur===0?'¡NUEVO!':'nivel '+cur+' → '+(cur+1),x+cw/2,y+170);
+    ctx.fillText(cur===0?'¡NUEVO!':'nivel '+cur+' → '+(cur+1),x+cw/2,y+188);
   }
   ctx.textAlign='left';
 }
@@ -4591,8 +4764,10 @@ function drawCardIcon(icon,x,y){
   ctx.restore();
 }
 /* ---------- dibujo: despacho principal ---------- */
+/** Despacho de dibujo por frame: capas del mundo, viñeta, HUD y overlay del estado actual. */
 function draw(){
   const shx=G.shake?rnd(-G.shake,G.shake):0,shy=G.shake?rnd(-G.shake,G.shake)*.6:0;
+  resetCtxStack();
   ctx.save();
   ctx.translate(shx,shy);
   drawBG();

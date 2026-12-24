@@ -79,7 +79,7 @@ ok(EDEF.dragon.r===36,'dragón más grande (r 36)');
       resetGame();G.camX=14000;
       const o=addEnemy('orc',300,420);o.state=st;o.t=.3;draw();
     }
-    for(const st of ['fly','breath','flame']){
+    for(const st of ['fly','breath','flame','passW','pass']){
       resetGame();G.camX=16000;
       const d=addEnemy('dragon',300,420);d.state=st;d.t=.3;draw();
     }
@@ -199,6 +199,251 @@ console.log('== Simulación completa (stress con clima y feel nuevos) ==');
   ok(!err,'simulación sin errores'+(err?': '+err.message:''));
   ok(seen.has('orc')&&seen.has('dragon'),'orco y dragón siguen en el camino');
 })();
+
+console.log('== v0.9.6: fuerte con cooldown, remate de combo, paladin lento, spawns por la derecha ==');
+function tick(){update(1/60);for(const k in pressed)delete pressed[k]}
+{
+  ok(CLASSES[1].spd<CLASSES[0].spd,'el paladin ('+CLASSES[1].spd+') es mas lento que el guerrero ('+CLASSES[0].spd+')');
+}
+{
+  G.clsIdx=0;resetGame();
+  const P=G.p;
+  P.heavyCd=2;G.comboHits=0;G.comboT=0;P.state='idle';
+  pressed.atkH=true;tick();
+  ok(P.state!=='attack','el fuerte en cooldown se bloquea');
+  ok(P.heavyCd>1.9,'y el cooldown sigue corriendo ('+P.heavyCd.toFixed(2)+'s)');
+}
+{
+  G.clsIdx=0;resetGame();
+  const P=G.p;
+  pressed.atkH=true;tick();
+  ok(P.state==='attack'&&P.atk==='heavy','el fuerte sin cooldown se ejecuta');
+  ok(P.heavyCd>HEAVY_CD-.1,'e impone cooldown ('+P.heavyCd.toFixed(1)+'s)');
+}
+{
+  /* remate del guerrero (luz x2): se usa con cooldown activo e impone cooldown nuevo */
+  G.clsIdx=0;resetGame();
+  const P=G.p;
+  P.heavyCd=2;G.comboHits=2;G.comboT=1.5;P.state='idle';
+  pressed.atkH=true;tick();
+  ok(P.state==='attack'&&P.atk==='heavy','el remate luz x2 del guerrero ignora el cooldown');
+  ok(P.heavyCd<=2,'y no impone cooldown nuevo');
+}
+{
+  /* umbral de remate por clase: guerrero luz x2, resto luz x3 */
+  G.clsIdx=0;resetGame();
+  const e0=addEnemy('orc',G.p.x+40,G.p.y);
+  G.p.facing=1;G.p.atk='heavy';G.p.atkHits=new Set();
+  G.comboHits=2;G.comboT=1.5;
+  playerHits(ATTACKS.heavy);
+  ok(Math.abs(e0.hp-(70-26*1.35))<.01,'guerrero: luz x2 -> remate x1.35');
+  G.clsIdx=2;resetGame();
+  const e1=addEnemy('orc',G.p.x+40,G.p.y);
+  G.p.facing=1;G.p.atk='heavy';G.p.atkHits=new Set();
+  G.comboHits=2;G.comboT=1.5;
+  playerHits(ATTACKS.heavy);
+  ok(Math.abs(e1.hp-(70-26))<.01,'picaro: luz x2 NO es remate (necesita luz x3)');
+  G.comboHits=3;G.p.atkHits=new Set();
+  playerHits(ATTACKS.heavy);
+  ok(Math.abs(e1.hp-(70-26-26*1.35))<.01,'picaro: luz x3 -> remate x1.35');
+}
+{
+  G.clsIdx=0;resetGame();
+  ok(xpDecay()===1,'xpDecay: sin decrecimiento hasta Nv 12');
+  G.lvl=10;ok(xpDecay()===1,'Nv 10 = 1');
+  G.lvl=20;ok(xpDecay()<.8&&xpDecay()>=.5,'Nv 20 decae a '+xpDecay().toFixed(2));
+  G.lvl=1;
+}
+{
+  G.clsIdx=0;resetGame();
+  ok(spawnMult()===1,'spawnMult en t=0 = 1');
+  G.playT=345;
+  ok(spawnMult()>1.8&&spawnMult()<2,'spawnMult a 5:45 = '+spawnMult().toFixed(2)+' (por tiempo)');
+  G.playT=0;G.lvl=20;
+  ok(spawnMult()===1,'spawnMult ya no depende del nivel');
+  G.lvl=1;
+}
+{
+  G.clsIdx=0;resetGame();
+  G.enemies.length=0;
+  const px=G.p.x;let right=0;
+  wave('spider',5);
+  for(const e of G.enemies)if(e.x>px)right++;
+  ok(right>=4,'la oleada sale sobre todo por la derecha ('+right+'/5)');
+}
+{
+  G.clsIdx=0;resetGame();
+  const px=G.p.x;let right=0,n=0;
+  for(let i=0;i<100;i++){G.enemies.length=0;dirCd=0;updateDirector(1/60);
+    if(G.enemies.length){n++;if(G.enemies[0].x>px)right++}}
+  ok(n>=80&&right/n>=.72,'el director spawn ~85 % por la derecha ('+right+'/'+n+')');
+}
+{
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('gargoyle',G.p.x+130,G.p.y);e.atkCd=0;e.state='perch';
+  updateEnemies(1/60);
+  ok(e.state==='awake','la gargoyle despierta a 130 px (aggro ampliado, antes 110)');
+}
+{
+  ok(EDEF.skeleton.speed>55&&EDEF.orc.speed>60,'el bestiario es mas rapido');
+  ok(EDEF.wolf.speed<250&&EDEF.wolfalpha.speed<250,'y sigue sin superar al jugador (250)');
+}
+{
+  G.clsIdx=0;resetGame();G.p.heavyCd=3;G.camX=0;
+  try{draw();ok(true,'HUD del cooldown FUERTE dibuja sin errores')}catch(e){ok(false,'draw lanzó: '+e.message)}
+  G.clsIdx=4;resetGame();G.p.heavyCd=3;G.camX=0;
+  try{draw();ok(true,'HUD del cooldown CURA (clerigo) dibuja sin errores')}catch(e){ok(false,'draw lanzó: '+e.message)}
+}
+
+console.log('== v0.9.7: parry largo, sin giro al golpe, dragón tanque, jefe con picos ==');
+{
+  G.clsIdx=0;resetGame();
+  keys.up=false;keys.down=false;keys.left=false;keys.right=false;
+  pressed.parry=true;update(1/60);
+  ok(Math.abs(G.p.parryT-.34)<1e-9,'ventana de parry ×2 (0.34 s, antes 0.17)');
+}
+{
+  /* regresión v0.9.7.1: el anillo normalizaba contra 0.17 y con la ventana nueva
+     daba radio negativo → IndexSizeError matando el frame a mitad de dibujo */
+  G.clsIdx=0;resetGame();
+  G.p.state='parry';G.p.parryT=PARRY_WIN;
+  try{draw();ok(true,'anillo de parry dibuja con ventana completa (0.34)')}catch(e){ok(false,'draw lanzó: '+e.message)}
+  G.p.parryT=PARRY_WIN/2;
+  try{draw();ok(true,'parry a mitad de ventana dibuja')}catch(e){ok(false,'draw lanzó: '+e.message)}
+  G.p.parryT=0;
+}
+{
+  G.clsIdx=0;resetGame();
+  G.p.facing=1;hurtPlayer(5,G.p.x+100);
+  ok(G.p.facing===1,'al golpe el jugador NO se da vuelta');
+  ok(G.p.state==='hurt','el golpe deja stagger mínimo');
+}
+{
+  ok(EDEF.dragon.hp===1280,'dragón ×4 de vida (1280)');
+}
+{
+  G.clsIdx=0;resetGame();
+  G.bossStarted=true;G.boss={phase:1,state:'idle'};G.enemies.length=0;dirCd=0;
+  updateDirector(1/60);
+  ok(G.enemies.length===1,'el director sigue spawnando durante el jefe');
+  G.bossStarted=false;G.boss=null;
+}
+{
+  G.clsIdx=0;resetGame();
+  G.p.invuln=0;G.p.hp=G.p.maxhp;
+  G.clouds.push({x:G.p.x,y:G.p.y,r:40,type:'fire',life:2,max:2,t:1,warn:0,track:0,dmg:8,tick:0});
+  updateClouds(1/60);
+  ok(G.p.burn>0,'el fuego de la rasante quema al jugador');
+}
+{
+  const ab=UPG.filter(u=>u.ab);
+  ok(ab.length===6&&ab.every(u=>u.nx&&u.nx.length===3),'las habilidades describen el salto de nivel (nx×3)');
+  G.clsIdx=0;resetGame();G.lvl=3;G.p.ab.ray=1;G.pending=0;
+  G.cards=[UPG.find(u=>u.id==='ray'),UPG.find(u=>u.id==='nova'),UPG.find(u=>u.id==='arrow')];
+  G.cardRects=null;G.state='levelup';
+  try{draw();ok(true,'carta de nivel-up con descripción de salto dibuja')}catch(e){ok(false,'draw lanzó: '+e.message)}
+}
+{
+  /* rasante del dragón: telegrafía → pasada que deja fuego a su paso */
+  G.clsIdx=0;resetGame();G.camX=16000;
+  const d=addEnemy('dragon',G.p.x+200,G.p.y);d.state='passW';d.t=.01;d.pdir=1;
+  updateEnemies(1/60);
+  ok(d.state==='pass','la telegrafía de la rasante pasa a pasada');
+  for(let i=0;i<40;i++)updateEnemies(1/60);
+  ok(G.clouds.some(c=>c.type==='fire'),'la rasante deja fuego a su paso');
+  try{draw();ok(true,'dibujo de la rasante sin errores')}catch(e){ok(false,'draw lanzó: '+e.message)}
+}
+
+console.log('== v0.9.8: daño enemigo ×2 y regen nerfeada ==');
+{
+  G.clsIdx=0;resetGame();
+  G.p.hp=G.p.maxhp;
+  hurtPlayer(10,G.p.x+100,{silent:true,noIframe:true});
+  ok(G.p.hp===G.p.maxhp-20,'todo el daño enemigo se duplica (10 → 20, ENEMY_DMG)');
+}
+{
+  G.clsIdx=0;resetGame();G.pending=1;
+  G.cards=[UPG.find(u=>u.id==='regen')];G.cardRects=null;
+  pickUpgrade(0);
+  ok(Math.abs(G.p.st.regen-.1)<1e-9,'la carta de regen da +0.1/s por nivel (antes +0.6)');
+}
+
+console.log('== v0.9.9: level-up navegable con flechas/WASD + Z/X ==');
+{
+  G.clsIdx=0;resetGame();G.lvl=2;G.pending=0;
+  G.state='levelup';
+  G.cards=[UPG.find(u=>u.id==='speed'),UPG.find(u=>u.id==='dmg'),UPG.find(u=>u.id==='vigor')];
+  G.cardRects=null;G.cardSel=0;
+  pressed.right=true;handleGlobalKeys();delete pressed.right;
+  ok(G.cardSel===1,'flecha derecha mueve la selección a la carta 2');
+  pressed.left=true;handleGlobalKeys();delete pressed.left;
+  ok(G.cardSel===0,'flecha izquierda vuelve');
+  pressed.left=true;handleGlobalKeys();delete pressed.left;
+  ok(G.cardSel===2,'la selección da la vuelta al principio');
+  pressed.down=true;handleGlobalKeys();delete pressed.down;
+  ok(G.cardSel===0,'abajo también mueve (WASD)');
+  G.cardSel=1;G.lvLock=0; /* v0.9.11: la navegación reinicia el bloqueo; se deja expirar */
+  pressed.atkL=true;handleGlobalKeys();delete pressed.atkL;
+  ok(G.p.st.lv.dmg===1&&G.state==='play','Z confirma la carta seleccionada');
+}
+{
+  G.clsIdx=0;resetGame();G.lvl=3;G.pending=0;G.p.ab.ray=1;
+  G.cards=[UPG.find(u=>u.id==='ray'),UPG.find(u=>u.id==='regen'),UPG.find(u=>u.id==='arrow')];
+  G.cardRects=null;G.cardSel=1;G.state='levelup';
+  try{draw();ok(true,'carta con desc larga + línea nx dibuja con selección')}catch(e){ok(false,'draw lanzó: '+e.message)}
+}
+
+console.log('== v0.9.10: juice por frame (sin acumular en AoE) ==');
+{
+  G.clsIdx=0;resetGame();G.shake=0;
+  addShake(3);addShake(3);addShake(7);addShake(2);
+  addHitstop(.05);addHitstop(.09);
+  ok(G.shake===0,'las peticiones del frame no se aplican al momento');
+  flushJuice();
+  ok(G.shake===7,'solo el shake más fuerte del frame (3+3+7+2 → 7)');
+  ok(Math.abs(G.hitstop-.09)<1e-9,'solo el hitstop más fuerte del frame');
+  flushJuice();
+  ok(G.shake===7&&Math.abs(G.hitstop-.09)<1e-9,'un flush repetido no acumula');
+}
+{
+  G.clsIdx=0;resetGame();G.shake=0;
+  hurtPlayer(5,G.p.x+50,{noIframe:true,silent:true});
+  hurtPlayer(5,G.p.x+50,{noIframe:true,silent:true});
+  hurtPlayer(5,G.p.x+50,{noIframe:true,silent:true});
+  ok(G.shake===0,'recibir 3 golpes en un frame no sacude al momento');
+  flushJuice();
+  ok(G.shake===4,'3 golpes recibidos → un solo shake de 4 (antes 12)');
+}
+
+console.log('== v0.9.11: bloqueo anti-mash de 0.2 s + ENTER ==');
+{
+  G.clsIdx=0;resetGame();G.lvl=2;G.pending=0;
+  G.state='levelup';
+  G.cards=[UPG.find(u=>u.id==='speed'),UPG.find(u=>u.id==='dmg'),UPG.find(u=>u.id==='vigor')];
+  G.cardRects=null;G.cardSel=0;G.lvLock=.2;
+  pressed.atkL=true;handleGlobalKeys();delete pressed.atkL;
+  ok(G.state==='levelup'&&G.p.st.lv.speed===0,'Z dentro de los 0.2 s no selecciona');
+  ok(Math.abs(G.lvLock-.2)<1e-9,'el rechazo reinicia el bloqueo (debounce)');
+  G.lvLock=0;
+  pressed.atkL=true;handleGlobalKeys();delete pressed.atkL;
+  ok(G.state==='play'&&G.p.st.lv.speed===1,'Z selecciona cuando el bloqueo pasó');
+}
+{
+  G.clsIdx=0;resetGame();G.lvl=2;G.pending=0;
+  G.state='levelup';
+  G.cards=[UPG.find(u=>u.id==='speed'),UPG.find(u=>u.id==='dmg'),UPG.find(u=>u.id==='vigor')];
+  G.cardRects=null;G.cardSel=0;G.lvLock=0;
+  pressed.right=true;handleGlobalKeys();delete pressed.right;
+  ok(G.cardSel===1&&G.lvLock===.2,'mover la selección también reinicia el bloqueo');
+  G.lvLock=0;G.cardSel=2;
+  pressed.start=true;handleGlobalKeys();delete pressed.start;
+  ok(G.state==='play'&&G.p.maxhp===125,'ENTER confirma la carta seleccionada');
+}
+{
+  G.clsIdx=0;resetGame();openLevelUp();
+  ok(Math.abs(G.lvLock-.2)<1e-9,'abrir el cartel fija el bloqueo de 0.2 s');
+  G.state='play';
+}
 
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
