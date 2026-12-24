@@ -60,7 +60,7 @@ addEventListener('keydown',e=>{const k=KEYMAP[e.code];if(k){if(!e.repeat)pressed
 addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)keys[k]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 cv.addEventListener('click',e=>{
-  if(G.state!=='levelup'||!G.cardRects||G.lvLock>0)return;
+  if(G.state!=='levelup'||!G.cardRects||G.lvLock>0||G.lvShow>0)return;
   const r=cv.getBoundingClientRect();
   const mx=(e.clientX-r.left)/r.width*W,my=(e.clientY-r.top)/r.height*H;
   for(let i=0;i<G.cardRects.length;i++){const c=G.cardRects[i];
@@ -173,7 +173,7 @@ const DECOS=[];
 const G={state:'title',t:0,camX:0,shake:0,hitstop:0,slowmo:0,kills:0,parries:0,playT:0,endT:0,
   zone:-1,zonePend:null,camLock:null,hurtFlash:0,comboHits:0,comboT:0,banner:null,tut:9,bossStarted:false,boss:null,
   enemies:[],proj:[],clouds:[],pickups:[],parts:[],texts:[],eid:0,p:null,
-  gems:[],fx:[],xp:0,lvl:1,pending:0,cards:null,cardRects:null,cardSel:0,lvLock:0,miniB:null,orbA:0,clsIdx:0,
+  gems:[],fx:[],xp:0,lvl:1,pending:0,cards:null,cardRects:null,cardSel:0,lvLock:0,lvShow:0,miniB:null,orbA:0,clsIdx:0,
   abT:{ray:2,nova:3,ice:3,arrow:2,aura:0},
   weather:{type:'clear',t:0,dur:0},wparts:[],castleT:0,flashT:0};
 /* v0.9.10: arbitra el juice por frame — de todos los golpes de cámara y hitstops que un
@@ -305,7 +305,11 @@ function playerHits(def){const P=G.p;
       const fin=P.atk==='heavy'&&G.comboHits>=(P.cls&&P.cls.id==='knight'?2:3)&&G.comboT>0;
       if(fin)dmg*=1.35;
       damageEnemy(e,dmg,P.facing*def.kb*(fin?1.9:1),def);
-      if(e.state!=='die'&&e.type!=='boss'&&e.state!=='stagger'){
+      /* v0.9.13: hiperalmadura del dragón durante sus ataques comprometidos (aliento,
+         cono y rasante): antes un a3 o un remate pisaban el estado y cancelaban el cono
+         a mitad — "el cono no siempre se dibujaba" */
+      const dragonBusy=e.type==='dragon'&&(e.state==='breath'||e.state==='flame'||e.state==='passW'||e.state==='pass');
+      if(e.state!=='die'&&e.type!=='boss'&&e.state!=='stagger'&&!dragonBusy){
         if(P.atk==='a3'){e.state='stagger';e.t=1.1;noise(.12,.13,'lowpass',420,120)}
         else if(fin){e.state='stagger';e.t=1.4;addText(e.x,e.y-54,'¡REMATE!','#ffd76a');
           addShake(3);noise(.16,.16,'lowpass',350,90)}
@@ -440,7 +444,7 @@ const EDEF={
   orc:{hp:70,r:22,speed:85,dmg:16,gem:2,gc:.7,kbRes:.35},
   gorgon:{hp:40,r:15,speed:100,dmg:10,gem:3,gc:.7},
   dragon:{hp:1280,r:36,speed:132,dmg:18,gem:2,gc:1},
-  deathknight:{hp:230,r:20,speed:115,dmg:14,gem:3,gc:1,kbRes:.6},
+  deathknight:{hp:460,r:20,speed:115,dmg:14,gem:3,gc:1,kbRes:.6},
   boar:{hp:26,r:17,speed:92,dmg:10,gem:2,gc:.6,kbRes:.2},
   dryad:{hp:30,r:15,speed:72,dmg:4,gem:2,gc:.6},
   puma:{hp:32,r:15,speed:150,dmg:16,gem:2,gc:.6},
@@ -898,10 +902,11 @@ function updDragon(e,dt,P){
     if(e.t<=0){e.state='flame';e.t=.5;e.hitDone=false;S.shoot()}
   }else if(e.state==='flame'){
     e.t-=dt;
-    /* el cono sale inclinado hacia el suelo: partículas nacidas en la boca (anclaje en
-       el aire: e.y-e.z) con caída marcada hacia el piso */
+    /* el cono sale inclinado hacia el suelo: partículas nacidas en la punta de la boca
+       inclinada (v0.9.13: f*55,-47 ≈ boca rotada × escala 1.45, anclaje e.y-e.z) con
+       caída marcada hacia el piso */
     for(let i=0;i<3;i++)
-      G.parts.push({x:e.x+e.facing*32+rnd(-4,4),y:e.y-(e.z||0)-40+rnd(-6,6),vx:e.facing*rnd(160,300),vy:rnd(60,160),life:.32,max:.32,c:Math.random()<.5?'#f80':'#fc0',s:rnd(2,5),g:150});
+      G.parts.push({x:e.x+e.facing*55+rnd(-4,4),y:e.y-(e.z||0)-47+rnd(-6,6),vx:e.facing*rnd(160,300),vy:rnd(60,160),life:.32,max:.32,c:Math.random()<.5?'#f80':'#fc0',s:rnd(2,5),g:150});
     if(!e.hitDone){
       const dx=(P.x-e.x)*e.facing,dy=P.y-e.y;
       if(dx>0&&dx<260&&Math.abs(dy)<dx*.4+18&&P.invuln<=0&&P.state!=='dead'){
@@ -1522,7 +1527,7 @@ function gainXp(v){G.xp+=v;
   if(G.pending>0&&G.state==='play')openLevelUp();
 }
 /** Abre la pantalla de nivel-up con 3 cartas aleatorias y reinicia la selección de carta. */
-function openLevelUp(){G.state='levelup';G.cards=buildChoices();G.cardRects=null;G.cardSel=0;G.lvLock=.2;
+function openLevelUp(){G.state='levelup';G.cards=buildChoices();G.cardRects=null;G.cardSel=0;G.lvLock=.2;G.lvShow=.5;
   if(AC){tone(784,784,.1,'square',.12);tone(1047,1047,.12,'square',.12,AC.currentTime+.1);
     tone(1319,1319,.16,'square',.12,AC.currentTime+.2)}
 }
@@ -1539,7 +1544,7 @@ const UPG=[
  {id:'ice',name:'Aliento de hielo',desc:'chorro de hielo que ralentiza',max:4,icon:'snow',ab:true,nx:['daño 20 · ralentiza 1.8s','daño 25 · ralentiza 2.1s','daño 30 · ralentiza 2.4s']},
  {id:'orbit',name:'Espadas orbitantes',desc:'espadas giran a tu alrededor',max:4,icon:'orbit',ab:true,nx:['2 espadas · daño 18','3 espadas · daño 22','4 espadas · daño 26']},
  {id:'aura',name:'Aura sagrada',desc:'daño continuo a tu alrededor',max:4,icon:'aura',ab:true,nx:['radio 84 · daño 7','radio 96 · daño 9','radio 108 · daño 11']},
- {id:'arrow',name:'Flecha astral',desc:'dispara al enemigo más cercano',max:4,icon:'arrow',ab:true,nx:['daño 16 · cd 1.1 s','daño 20 · cd 0.85 s','daño 24 · cd 0.6 s']},
+ {id:'arrow',name:'Flecha astral',desc:'dispara al enemigo más cercano',max:4,icon:'arrow',ab:true,nx:['daño 16 · cd 1.3 s','daño 20 · cd 1.0 s','daño 24 · cd 0.7 s']},
 ];
 function upgCur(id){const P=G.p;return P.st.lv[id]!==undefined?P.st.lv[id]:P.ab[id]}
 function buildChoices(){
@@ -1633,7 +1638,8 @@ function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
       let best=null,bd=380;
       for(const e of G.enemies){if(e.gone||e.state==='die')continue;
         const d=Math.hypot(e.x-P.x,e.y-P.y);if(d<bd){bd=d;best=e}}
-      if(best){G.abT.arrow=1.6-.25*ab.arrow;
+      /* v0.9.13: cadencia −15 % (playtest: overpowered) — cd ×1.15 en todos los niveles */
+      if(best){G.abT.arrow=(1.6-.25*ab.arrow)*1.15;
         const d=bd||1;
         G.proj.push({x:P.x,y:P.y,z:P.z+24,vx:(best.x-P.x)/d*420,vy:(best.y-P.y)/d*250,vz:0,
           r:8,dmg:(8+4*ab.arrow)*dm,type:'arrow',life:1.6});
@@ -1802,7 +1808,7 @@ function resetGame(){
   G.hurtFlash=0;G.comboHits=0;G.comboT=0;G.banner=null;G.zonePend=null;G.tut=9;
   G.bossStarted=false;G.boss=null;G.winT=0;
   G.enemies=[];G.proj=[];G.clouds=[];G.pickups=[];G.parts=[];G.texts=[];G.eid=0;
-  G.gems=[];G.fx=[];G.xp=0;G.lvl=1;G.pending=0;G.cards=null;G.cardRects=null;G.cardSel=0;G.miniB=null;G.orbA=0;
+  G.gems=[];G.fx=[];G.xp=0;G.lvl=1;G.pending=0;G.cards=null;G.cardRects=null;G.cardSel=0;G.lvLock=0;G.lvShow=0;G.miniB=null;G.orbA=0;
   G.abT={ray:2,nova:3,ice:3,arrow:2,aura:0};
   G.weather={type:'clear',t:0,dur:0};G.wparts=[];G.castleT=0;G.flashT=0;
   G.p=newPlayer();
@@ -1867,10 +1873,11 @@ function handleGlobalKeys(){
   if(pressed.mute){muted=!muted;if(master)master.gain.value=muted?0:.5}
   if(G.state==='levelup'){
     /* v0.9.9: navegar con flechas/WASD y confirmar con Z/X/ENTER (además de 1/2/3 y clic).
-       v0.9.11: la confirmación exige que pasen 0.2 s desde el cartel o desde la última
-       tecla pulsada (debounce anti-mash); cualquier tecla reinicia ese bloqueo */
+       v0.9.11: debounce anti-mash — cualquier tecla reinicia el bloqueo de 0.2 s (G.lvLock).
+       v0.9.13: además, la apertura del cartel bloquea 0.5 s (G.lvShow) que las teclas NO
+       acortan: confirmar exige que hayan pasado ambos */
     const n=G.cards?G.cards.length:3;
-    const canPick=G.lvLock<=0;
+    const canPick=G.lvLock<=0&&G.lvShow<=0;
     if(pressed.left||pressed.up){G.cardSel=(G.cardSel+n-1)%n;G.lvLock=.2;if(AC)tone(880,880,.04,'square',.05)}
     else if(pressed.right||pressed.down){G.cardSel=(G.cardSel+1)%n;G.lvLock=.2;if(AC)tone(880,880,.04,'square',.05)}
     else if(pressed.atkL||pressed.atkH||pressed.start){if(canPick)pickUpgrade(G.cardSel);else G.lvLock=.2}
@@ -1896,7 +1903,10 @@ function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.033,(now-last)/1000);last=now;
   G.t+=dt;
-  if(G.state==='levelup'&&G.lvLock>0)G.lvLock=Math.max(0,G.lvLock-dt);
+  if(G.state==='levelup'){
+    if(G.lvLock>0)G.lvLock=Math.max(0,G.lvLock-dt);
+    if(G.lvShow>0)G.lvShow=Math.max(0,G.lvShow-dt);
+  }
   handleGlobalKeys();
   let ts=1;
   if(G.slowmo>0){G.slowmo-=dt;ts=.35}
@@ -3511,27 +3521,32 @@ function drawDragon(e){
   ctx.shadowBlur=0;
   ctx.fillStyle='#3a1408';ctx.fillRect(f*35-.4,-48,.8,2);
   ctx.restore();
+  /* v0.9.13: el fuego nace en la punta de la boca — sobre el primer diente, por debajo
+     del hocico — y sigue la inclinación de la cabeza (v0.9.7): la boca vive dentro del
+     grupo rotado (pivote f*26,-36 · giro f*.5·hd), así que transformamos el punto a mano */
+  const ha=f*.5*hd,hca=Math.cos(ha),hsa=Math.sin(ha);
+  const mox=f*26+f*12*hca+2.5*hsa,moy=-36+f*12*hsa-2.5*hca;
+  const gox=f*26+f*10*hca+6*hsa,goy=-36+f*10*hsa-6*hca;
   /* aliento */
   if(e.state==='breath'){
     /* resplandor en la garganta antes del chorro */
     const k=1-e.t/.7;
-    /* resplandor en la garganta */
-    const g2=ctx.createRadialGradient(f*36,-42,1,f*36,-42,5+k*8);
+    const g2=ctx.createRadialGradient(gox,goy,1,gox,goy,5+k*8);
     g2.addColorStop(0,'#ffe9a0');g2.addColorStop(.5,'#f80');g2.addColorStop(1,'rgba(255,60,0,0)');
-    ctx.fillStyle=g2;ctx.beginPath();ctx.arc(f*36,-42,5+k*8,0,TAU);ctx.fill();
-    /* bola de fuego en el borde de la boca */
-    const g3=ctx.createRadialGradient(f*46,-42,1,f*46,-42,6+k*10);
+    ctx.fillStyle=g2;ctx.beginPath();ctx.arc(gox,goy,5+k*8,0,TAU);ctx.fill();
+    /* bola de fuego en la punta de la boca */
+    const g3=ctx.createRadialGradient(mox,moy,1,mox,moy,6+k*10);
     g3.addColorStop(0,'#ffe9a0');g3.addColorStop(.5,'#f80');g3.addColorStop(1,'rgba(255,60,0,0)');
-    ctx.fillStyle=g3;ctx.beginPath();ctx.arc(f*46,-42,6+k*10,0,TAU);ctx.fill();
+    ctx.fillStyle=g3;ctx.beginPath();ctx.arc(mox,moy,6+k*10,0,TAU);ctx.fill();
     /* remolinos de viento enrollando la bola de fuego */
     ctx.strokeStyle='rgba(255,244,210,.45)';ctx.lineWidth=.8;
-    ctx.beginPath();ctx.arc(f*46,-42,7.5+3*k,G.t*5,G.t*5+2.4);ctx.stroke();
-    ctx.beginPath();ctx.arc(f*46,-42,10.5+4*k,-G.t*4,-G.t*4+1.8);ctx.stroke();
+    ctx.beginPath();ctx.arc(mox,moy,7.5+3*k,G.t*5,G.t*5+2.4);ctx.stroke();
+    ctx.beginPath();ctx.arc(mox,moy,10.5+4*k,-G.t*4,-G.t*4+1.8);ctx.stroke();
   }
   if(e.state==='flame'){
-    /* chorro de fuego arrastrado por el viento: nace en el borde de la boca y el
-       cono sale inclinado hacia el suelo (v0.9.7) */
-    const mx=f*46,my=-42;
+    /* chorro de fuego arrastrado por el viento: nace en la punta de la boca (v0.9.13)
+       y el cono sale inclinado hacia el suelo (v0.9.7) */
+    const mx=mox,my=moy;
     ctx.save();ctx.translate(mx,my);ctx.rotate(f*.42);ctx.translate(-mx,-my);
     const w1=Math.sin(G.t*16),w2=Math.sin(G.t*16+2.1),w3=Math.sin(G.t*16+4.4);
     /* resplandor abrasador en la boca */

@@ -456,6 +456,46 @@ console.log('== v0.9.12: la nube de veneno del esporador ==');
   ok(c.r===77.5,'la nube es 25% más ancha (62 → 77.5)');
 }
 
+console.log('== v0.9.13: apertura 0.5 s · DK ×2 · flecha −15 % · dragón con armadura ==');
+{
+  G.clsIdx=0;resetGame();openLevelUp();
+  ok(Math.abs(G.lvShow-.5)<1e-9,'el cartel bloquea la selección 0.5 s (G.lvShow)');
+  ok(Math.abs(G.lvLock-.2)<1e-9,'el bloqueo de teclas sigue en 0.2 s');
+  G.cards=[UPG.find(u=>u.id==='speed'),UPG.find(u=>u.id==='dmg'),UPG.find(u=>u.id==='vigor')];
+  G.cardRects=null;G.cardSel=0;
+  pressed.right=true;handleGlobalKeys();delete pressed.right;
+  ok(Math.abs(G.lvShow-.5)<1e-9,'las teclas no acortan el bloqueo del cartel');
+  ok(Math.abs(G.lvLock-.2)<1e-9,'la navegación rebloquea las teclas a 0.2 s');
+  G.lvLock=0;
+  pressed.atkL=true;handleGlobalKeys();delete pressed.atkL;
+  ok(G.state==='levelup'&&G.p.st.lv.speed===0,'Z se rechaza dentro de los 0.5 s aunque lvLock=0');
+  ok(Math.abs(G.lvLock-.2)<1e-9,'el rechazo rebloquea las teclas (debounce intacto)');
+  G.lvShow=0;G.lvLock=0;G.cardSel=0; /* la navegación dejó cardSel=1; volvemos a la carta 1 */
+  pressed.atkL=true;handleGlobalKeys();delete pressed.atkL;
+  ok(G.state==='play'&&G.p.st.lv.speed===1,'Z selecciona cuando expiran ambos bloqueos');
+}
+{
+  ok(EDEF.deathknight.hp===460,'la vida del Death Knight se duplica (230 → 460)');
+}
+{
+  G.clsIdx=0;resetGame();
+  G.p.ab.arrow=1;G.abT.arrow=0;
+  addEnemy('skeleton',G.p.x+120,G.p.y);
+  updateAbilities(.001);
+  ok(Math.abs(G.abT.arrow-1.35*1.15)<1e-9,'flecha astral lvl 1: cd 1.35 × 1.15 ≈ 1.55 s (cadencia −15 %)');
+}
+{
+  G.clsIdx=0;resetGame();
+  const d=addEnemy('dragon',G.p.x+30,G.p.y);
+  d.state='breath';d.z=64;
+  G.p.atk='a3';G.p.atkHits=new Set();G.p.riposte=0;
+  playerHits({range:40,dmg:5,kb:0,shake:0});
+  ok(d.state==='breath'&&d.hp<d.maxhp,'a3 no aturde al dragón mientras carga el aliento (hiperalmadura)');
+  d.state='fly';d.hp=d.maxhp;G.p.atkHits=new Set();
+  playerHits({range:40,dmg:5,kb:0,shake:0});
+  ok(d.state==='stagger','a3 sí aturde al dragón en fly (la ventana de reacción existe)');
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;

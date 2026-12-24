@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.18 (build v0.9.12)
+> Game Design Document · versión 1.19 (build v0.9.13)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -232,10 +232,11 @@ elección; si subes varios niveles a la vez, las elecciones se encolan.
 nivel actual → siguiente. **Navegación (v0.9.9):** ← → / WASD mueven la selección (con
 vuelta al principio y tono sutil) y **Z, X o ENTER confirman** la carta resaltada (borde
 dorado + brillo; ENTER añadido en v0.9.11); también valen `1/2/3` y clic. **Bloqueo
-anti-mash (v0.9.11):** confirmar exige que pasen **0.2 s** desde que se abre el cartel o
-desde la **última tecla pulsada** (`G.lvLock`, con debounce: cada tecla lo reinicia) — un
-mash de ataque en pleno combate ya no elige cartas por accidente; el clic también respeta
-el bloqueo de apertura. **Texto ajustado (v0.9.9):** descripción y línea
+anti-mash (v0.9.11, dos candados desde v0.9.13):** confirmar exige que expiren **ambos**
+bloqueos — (1) el del **cartel**: `G.lvShow` arranca en **0.5 s** al abrirse y las teclas
+**no lo acortan** (v0.9.13: antes era 0.2 s y cualquier tecla lo reducía); (2) el de
+**teclas**: `G.lvLock` con debounce de **0.2 s** que cada tecla reinicia. Un mash de
+ataque en pleno combate ya no elige cartas por accidente; el clic también respeta ambos. **Texto ajustado (v0.9.9):** descripción y línea
 «al subir a Nv n: …» se parten en líneas con `wrapText` (medida real con `measureText`) —
 antes las descripciones largas se salían de la caja.
 
@@ -262,7 +263,7 @@ antes las descripciones largas se salían de la caja.
 | ice | Aliento de hielo | Cono 190 px, daño 10+5·nv, ralentiza 1.2+0.3·nv s | 4.5→2.5 s |
 | orbit | Espadas orbitantes | 1 espada por nivel orbitando (daño 10+4·nv, cd por enemigo 0.4 s) | continuo |
 | aura | Aura sagrada | Daño 3+2·nv cada 0.5 s en radio 60+12·nv | continuo |
-| arrow | Flecha astral | Dispara al más cercano (8+4·nv) | 1.6→0.6 s |
+| arrow | Flecha astral | Dispara al más cercano (8+4·nv) | 1.84→0.69 s (cd ×1.15 en v0.9.13: cadencia −15 %) |
 
 **Lectura del level-up (v0.9.7):** cada carta de habilidad muestra además de su descripción
 base una línea **«al subir a Nv n: …»** que dice exactamente qué cambia en ese salto (daño,
@@ -299,9 +300,9 @@ permanecen donde ocurrió el golpe.
 | **Esqueleto** | 26 | 12 | Brota del suelo; lenta; mandoble telegrafiado 0.5 s | páramo quemado |
 | **Portador de la lámpara** | 38 | 9 | Mantiene distancia con su farol; el burst lo **marca**: recibes +30 % de daño 3.5 s | aldea muerta (18650, 19050) |
 | **Catapulta muerta** | 55 | 12 (AoE 60) | **Artillería estática**: rocas en arco a un círculo rojo (telegraph 0.8 s); la roca es **pareable** en vuelo | gran muralla (20300, 21150) |
-| **Dragón** (mini) | **1280** (×4 en v0.9.7) | 18 cono fuego | **Grande y puntiagudo** (cuernos, púas de lomo y cola, dientes, alas con dedos); vuela z≈64; aliento cónico telegrafiado 0.7 s **con la cabeza inclinada hacia el suelo y el cono apuntando al piso** (v0.9.7); cola cuerpo a cuerpo (pareable); **rasante**: telegrafía 0.55 s (ruge), cruza la arena a 430 px/s a z≈14 quemando a su paso — contacto 16 dmg + **quemadura 2.5 s** (el salto la esquiva) y deja nubes de fuego (r 36, 2.2 s) tras de sí | cementerio (x≈16875) |
+| **Dragón** (mini) | **1280** (×4 en v0.9.7) | 18 cono fuego | **Grande y puntiagudo** (cuernos, púas de lomo y cola, dientes, alas con dedos); vuela z≈64; aliento cónico telegrafiado 0.7 s **con la cabeza inclinada hacia el suelo y el cono apuntando al piso** (v0.9.7) — el fuego (bola del windup y cono) **nace en la punta de la boca, sobre el primer diente y bajo el hocico, y sigue la inclinación de la cabeza** (v0.9.13); **hiperalmadura** durante aliento/cono/rasante: a3 y remates ya no cancelan el cono a mitad (v0.9.13: antes sí, y el cono "no siempre se dibujaba"); cola cuerpo a cuerpo (pareable); **rasante**: telegrafía 0.55 s (ruge), cruza la arena a 430 px/s a z≈14 quemando a su paso — contacto 16 dmg + **quemadura 2.5 s** (el salto la esquiva) y deja nubes de fuego (r 36, 2.2 s) tras de sí | cementerio (x≈16875) |
 | **Gárgola** | 48 | 10 ×3 | **Estatua emboscada**: parece una ruina más; al acercarte enciende los ojos y **escupe 3 descargas** (pareables); tras eso queda **frágil** 2.5 s | ciudadela negra (21550) |
-| **Death Knight** (mini) | 230 | 12-14 | Guerrero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | pantano sombrío (x≈13750) |
+| **Death Knight** (mini) | **460** (×2 en v0.9.13: playtest lo encontró muy fácil) | 12-14 | Guerrero caído: combo de montante ×3; **guardia que paraphea tus ataques** (te aturde y contraataca); salto con onda de choque al aterrizar (esquivable/pareable); embestida; a <50 % invoca 2 esqueletos | pantano sombrío (x≈13750) |
 
 Nota: los mini-jefes muestran barra naranja con nombre y banner al aparecer. Los refuerzos del
 Lobo Alfa (aullar) y del Death Knight («¡Levántate!») solo se invocan si hay <10 enemigos vivos.
@@ -762,3 +763,18 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   menos ventana atrapado, a cambio de una zona visualmente más clara (§6). Deriva hacia el
   jugador (`track:20`) y daño por tick sin cambios. Suite headless verde con 3 aserciones
   nuevas.
+- **v0.9.13** — **Cinco ajustes de playtest** (dragón, DK, flecha astral y level-up).
+  (1) **Level-up con doble candado**: la apertura del cartel bloquea la selección **0.5 s**
+  (`G.lvShow`) que **las teclas no acortan**, y el debounce de teclas sigue en **0.2 s**
+  (`G.lvLock`); confirmar exige que expiren ambos (§5.3) — el mash continuo ya no elige
+  cartas ni dentro ni justo después de la apertura. (2) **Bola de fuego del dragón
+  recentrada**: nace en la **punta de la boca — sobre el primer diente y bajo el hocico** —
+  y **sigue la inclinación de la cabeza** (el grupo rotado de v0.9.7 la dejaba flotando
+  sobre la mandíbula); el cono y las brasas del aliento se anclan al mismo punto (§6).
+  (3) **Cono de fuego ya no se corta**: **hiperalmadura** del dragón durante aliento, cono
+  y rasante — un a3 o remate pisaba el estado y cancelaba la animación a mitad ("el cono
+  no siempre se dibujaba"); en `fly` la ventana de aturdimiento sigue existiendo.
+  (4) **Death Knight ×2 de vida** (230 → 460): playtest lo encontró muy fácil (§6).
+  (5) **Flecha astral −15 % de cadencia**: cd ×1.15 en todos los niveles (1.35→1.55 s en
+  nv1 … 0.6→0.69 s en nv4), texto de carta actualizado (§5.4). Suite headless verde con
+  11 aserciones nuevas (doble candado, DK, cd de flecha, hiperalmadura en los dos casos).
