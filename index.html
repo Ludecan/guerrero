@@ -296,7 +296,7 @@ function hurtPlayer(dmg,srcX,o={}){const P=G.p;
   addText(P.x,P.y-58,'-'+Math.round(dmg),'#ff6a5e');
   burst(P.x,P.y-24,8,'#c33',120);
   if(P.hp<=0){P.hp=0;P.state='dead';P.deadT=0;Music.stop();S.lose()}}
-/** Aplica el golpe del jugador a enemigos en rango, con multiplicadores de combo, remate y riposte. */
+/** Aplica el golpe del jugador en rango, con multiplicadores de combo, remate, riposte y shatter. */
 function playerHits(def){const P=G.p;
   const hx=P.x+P.facing*def.range*.6;
   for(const e of G.enemies){
@@ -308,6 +308,18 @@ function playerHits(def){const P=G.p;
       let dmg=def.dmg*P.st.dmg;
       if(P.riposte>0)dmg*=2;
       if(e.state==='stagger')dmg*=1.5;
+      /* v0.9.16: shatter — el fuerte quiebra a congelados/petrificados (daño ×2 y
+         estalla la cáscara): el hielo deja de ser solo slow y la mirada de la
+         gorgona se vuelve una trampa. Cue sin texto: partículas + sonido propio */
+      const frz=e.frozen>0,petr=e.petT>0;
+      if(P.atk==='heavy'&&(frz||petr)){
+        dmg*=2;e.frozen=0;e.petT=0;
+        /* la cáscara rompida también rompe la guardia del DK (si estaba guardando) */
+        if(e.type==='deathknight'&&e.state==='guard')e.state='stalk';
+        burst(e.x,e.y-(e.z||0)-e.r*.6,14,frz?'#bdf':'#aaa',230);
+        noise(.16,.16,'highpass',1600,3400);tone(420,120,.12,'square',.13);
+        addShake(3);
+      }
       /* beat-em-up: el fuerte tras el combo (guerrero luz×2, resto luz×3) es un REMATE */
       const fin=P.atk==='heavy'&&G.comboHits>=(P.cls&&P.cls.id==='knight'?2:3)&&G.comboT>0;
       if(fin)dmg*=1.35;
@@ -326,7 +338,8 @@ function playerHits(def){const P=G.p;
 }
 /** Aplica daño del jugador a un enemigo: flash, knockback, combo, juice y muerte. */
 function damageEnemy(e,dmg,kb,def){
-  if(e.type==='deathknight'&&e.state==='guard'){dkParry(e);return}
+  /* v0.9.16: un DK congelado/petrificado no puede mantener su guardia */
+  if(e.type==='deathknight'&&e.state==='guard'&&!(e.frozen>0)&&!(e.petT>0)){dkParry(e);return}
   e.hp-=dmg;e.flash=.12;e.kx+=kb*(1-(EDEF[e.type].kbRes||0));
   e.hitT=.16;e.hitDir=sgn(kb)||1;
   G.comboHits++;G.comboT=2.2;
@@ -336,7 +349,7 @@ function damageEnemy(e,dmg,kb,def){
   addHitstop(def&&def.heavy?.09:.05);addShake(def.shake);
   if(def&&def.heavy)S.heavy();else S.hit();
   if(e.hp<=0)killEnemy(e)}
-/** Muere un enemigo: drops (gemas, pociones, cofres), efectos por tipo y secuencia de victoria. */
+/** Muere un enemigo: drops, efectos por tipo (nube del esporador, estallido del golem) y victoria. */
 function killEnemy(e){
   if(e.type==='boss'){dropChest(e.x,e.y);bossDefeat();return}
   e.state='die';e.t=0;G.kills++;S.die();
@@ -347,6 +360,19 @@ function killEnemy(e){
        y es 25% más ancho (77.5): playtest pedía más margen para los melee */
     G.clouds.push({x:e.x,y:e.y,r:77.5,type:'poison',life:3.75,max:3.75,t:0,warn:.675,track:20,dmg:6,tick:0});
     S.poison();
+  }
+  if(e.type==='golem'){
+    /* v0.9.16: el golem estalla al morir y quema alrededor (enemigos y jugador):
+       matarlo a distancia o lejos del grupo convierte su muerte en trampas */
+    const R=90,P=G.p;
+    G.fx.push({k:'nova',x:e.x,y:e.y,r:R,t:.35,max:.35,c:'255,140,40'});
+    burst(e.x,e.y-(e.z||0)-10,20,'#f80',240);burst(e.x,e.y-(e.z||0)-10,10,'#fc0',160);
+    S.heavy();addShake(6);noise(.25,.2,'lowpass',700,120);
+    for(const o of G.enemies){
+      if(o===e||o.gone||o.state==='die'||o.type==='boss')continue;
+      if(Math.hypot(o.x-e.x,o.y-e.y)<R+o.r){o.hp-=24;o.flash=.12;if(o.hp<=0)killEnemy(o)}
+    }
+    if(P&&P.state!=='dead'&&Math.hypot(P.x-e.x,P.y-e.y)<R+14)hurtPlayer(8,e.x);
   }
   if(e.type==='dragon')dropGem(e.x,e.y,2,6);
   else if(e.type==='wolfalpha')dropGem(e.x,e.y,3,4);
@@ -618,7 +644,7 @@ function updDemon(e,dt,P){
     e.t-=dt;e.z=lerp(e.z,30,dt*4);
     if(e.t<=0){
       const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
-      G.proj.push({x:e.x+e.facing*12,y:e.y,z:e.z,vx:dx/d*250,vy:dy/d*150,vz:0,r:8,dmg:12,type:'fire',life:3});
+      G.proj.push({x:e.x+e.facing*12,y:e.y,z:e.z,vx:dx/d*250,vy:dy/d*150,vz:0,r:8,dmg:12,type:'fire',life:3,src:e});
       S.shoot();e.shootCd=2.6+rnd(1.4);e.state='hover';
     }
   }else if(e.state==='dive'){
@@ -789,6 +815,7 @@ function updBoss(b,dt,P){
   }
 }
 /* ---------- IA: nuevos enemigos ---------- */
+/** IA del fantasma: avanza inexorable, daña al contacto y escarcha a quien atraviesa. */
 function updGhost(e,dt,P){
   const sp=EDEF.ghost.speed*(e.slow>0?.5:1);
   e.ph+=dt*4;
@@ -799,6 +826,18 @@ function updGhost(e,dt,P){
   e.atkCd-=dt;
   if(e.atkCd<=0&&d<e.r+16&&P.invuln<=0&&P.state!=='dead'){
     e.atkCd=1.2;hurtPlayer(8,e.x);
+  }
+  /* v0.9.16: el fantasma atraviesa enemigos y los enfría de paso (slow breve):
+     atraerlo a través de un grupo es una táctica; cue: motas de escarcha */
+  e.chillT=Math.max(0,(e.chillT||0)-dt);
+  for(const o of G.enemies){
+    if(o===e||o.gone||o.state==='die'||o.type==='boss')continue;
+    if(Math.abs(o.x-e.x)<o.r+e.r+4&&Math.abs(o.y-e.y)<o.r+e.r+4){
+      o.slow=Math.max(o.slow||0,.7);
+      if(e.chillT<=0){e.chillT=.28;
+        for(let i=0;i<2;i++)G.parts.push({x:o.x+rnd(-8,8),y:o.y-(o.z||0)-rnd(4,18),
+          vx:rnd(-12,12),vy:-rnd(10,30),life:.4,max:.4,c:i?'#cdf':'#9cf',s:rnd(1.5,2.4),g:-20})}
+    }
   }
 }
 /** IA del hombre lobo (y alfa): órbita, embestida telegrafiada y enfurece bajo 40 % de vida. */
@@ -849,7 +888,7 @@ function updOrc(e,dt,P){
     e.t-=dt;if(e.t<=0)e.state='walk';
   }
 }
-/** IA de la gorgona: mantiene distancia, lanza 2 serpientes teledirigidas y mira que petrifica. */
+/** IA de la gorgona: a distancia, lanza serpientes teledirigidas y mira que petrifica en cono. */
 function updGorgon(e,dt,P){
   const sp=EDEF.gorgon.speed*(e.slow>0?.5:1);
   e.ph+=dt*5;
@@ -868,7 +907,7 @@ function updGorgon(e,dt,P){
       const dx=P.x-e.x,dy=P.y-e.y;
       for(let i=0;i<2;i++){
         const a=Math.atan2(dy*.6,dx)+(i?1:-1)*.25;
-        G.proj.push({x:e.x,y:e.y-20,z:20,vx:Math.cos(a)*150,vy:Math.sin(a)*90,vz:0,r:7,dmg:10,type:'snake',life:4});
+        G.proj.push({x:e.x,y:e.y-20,z:20,vx:Math.cos(a)*150,vy:Math.sin(a)*90,vz:0,r:7,dmg:10,type:'snake',life:4,src:e});
       }
       S.shoot();e.state='walk';
     }
@@ -880,6 +919,14 @@ function updGorgon(e,dt,P){
       noise(.3,.1,'highpass',800,2500);
       if(dx>0&&dx<250&&Math.abs(dy)<dx*.5+14&&P.invuln<=0&&P.state!=='dead'){
         P.petT=1;P.poison=0;addText(P.x,P.y-64,'¡PETRIFICADO!','#bbbbbb');S.hurt();
+      }
+      /* v0.9.16: la mirada también petrifica a otros enemigos que queden en el cono:
+         posicionar un enemigo delante de la gorgona lo deja listo para el shatter */
+      for(const o of G.enemies){
+        if(o===e||o.gone||o.state==='die'||o.type==='boss'||o.type==='dragon'||o.petT>0)continue;
+        const ox=(o.x-e.x)*e.facing,oy=o.y-e.y;
+        if(ox>0&&ox<250&&Math.abs(oy)<ox*.5+14){
+          o.petT=1.5;burst(o.x,o.y-(o.z||0)-o.r*.6,8,'#999',130);noise(.14,.12,'lowpass',900,200)}
       }
       e.atkCd=5;e.state='walk';
     }
@@ -1106,10 +1153,15 @@ function updSpore(e,dt,P){
     e.atkCd=1.5;hurtPlayer(EDEF.spore.dmg,e.x,{poison:1});
   }
 }
-/** IA del golem de brasas: tanque lento cuyo golpe aplica quemadura. */
+/** IA del golem de brasas: tanque lento cuyo golpe aplica quemadura; al morir estalla. */
 function updGolem(e,dt,P){
   const sp=EDEF.golem.speed*(e.slow>0?.5:1);
   e.ph+=dt*4;
+  /* v0.9.16: las grietas brasas echan ascuas cuando queda poco de vida: el aviso
+     visual de que va a estallar al morir */
+  if(e.hp<e.maxhp*.35&&Math.random()<dt*7)
+    G.parts.push({x:e.x+rnd(-10,10),y:e.y-rnd(4,30),vx:rnd(-12,12),vy:-rnd(25,55),
+      life:.45,max:.45,c:Math.random()<.5?'#f80':'#fc0',s:2.2,g:0});
   if(e.state==='walk'){
     const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
     if(d>70){e.x+=dx/d*sp*dt;e.y+=dy/d*sp*dt*.7}
@@ -1127,7 +1179,7 @@ function updGolem(e,dt,P){
     e.t-=dt;if(e.t<=0)e.state='walk';
   }
 }
-/** IA de la mano del pantano: oculta en el fango, arrebata (root) y se retira vulnerable. */
+/** IA de la mano del pantano: oculta en el fango, arrebata, se retira o —pareada— queda expuesta. */
 function updHand(e,dt,P){
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
   e.facing=dx>0?1:-1;
@@ -1138,14 +1190,29 @@ function updHand(e,dt,P){
     e.t-=dt;
     if(e.t<=0){
       if(d<148&&P.invuln<=0&&P.state!=='dead'){
-        if(P.parryT>0)doParry(e);
+        if(P.parryT>0){
+          /* v0.9.16: parry al arrebato = tironeo inverso: la mano sale del fango
+             hacia el jugador y queda expuesta (ventana de castigo larga) */
+          doParry(e);e.state='yank';e.t=.38;e.kx=0;dust(e.x,e.y,6);
+        }
         else hurtPlayer(EDEF.hand.dmg,e.x,{root:.8});
       }
-      e.state='retreat';e.t=1.3;
+      if(e.state!=='yank'){e.state='retreat';e.t=1.3}
     }
   }else if(e.state==='retreat'){
     e.t-=dt;
     e.x-=dx/d*80*dt;e.y-=dy/d*60*dt;
+    if(e.t<=0){e.state='hide';e.atkCd=2.2}
+  }else if(e.state==='yank'){
+    /* v0.9.16: el parry tirea la mano hacia el jugador: sale del fango de un tirón */
+    e.t-=dt;
+    e.x+=dx/d*360*dt;e.y+=dy/d*260*dt;
+    if(Math.random()<.5)dust(e.x,e.y,1);
+    if(e.t<=0){e.state='exposed';e.t=2.2}
+  }else if(e.state==='exposed'){
+    /* v0.9.16: expuesta: fuera del fango no puede agarrar; ventana para castigarla */
+    e.t-=dt;
+    if(Math.random()<.25)dust(e.x,e.y,1);
     if(e.t<=0){e.state='hide';e.atkCd=2.2}
   }
 }
@@ -1226,7 +1293,7 @@ function updGargoyle(e,dt,P){
       e.spitN--;e.shootCd=.16;
       const a=Math.atan2(dy*.6,dx);
       G.proj.push({x:e.x,y:e.y-30,z:30,vx:Math.cos(a)*260,vy:Math.sin(a)*160,vz:0,
-        r:6,dmg:EDEF.gargoyle.dmg,type:'gbolt',life:2.5});
+        r:6,dmg:EDEF.gargoyle.dmg,type:'gbolt',life:2.5,src:e});
       noise(.08,.09,'highpass',1200,2400);
     }
     if(e.t<=0&&e.spitN<=0){e.state='brittle';e.t=2.5}
@@ -1236,7 +1303,7 @@ function updGargoyle(e,dt,P){
   }
 }
 /* ---------- bucle de enemigos ---------- */
-/** Loop de enemigos por frame: IA por tipo, separación y daño de contacto. */
+/** Loop de enemigos por frame: IA por tipo, separación y contacto; congelar/petrificar suspende la IA. */
 function updateEnemies(dt){const P=G.p;
   for(const e of G.enemies){
     if(e.gone)continue;
@@ -1279,6 +1346,10 @@ function updateEnemies(dt){const P=G.p;
         e.atkCd=.6}
       continue;
     }
+    /* v0.9.16: congelado/petrificado suspenden la IA (el estado se retoma al
+     terminar); el shatter lo resuelve el golpe fuerte en playerHits */
+    if(e.frozen>0){e.frozen-=dt;continue}
+    if(e.petT>0){e.petT-=dt;continue}
     if(e.type==='spider'||e.type==='mother')updSpider(e,dt,P);
     else if(e.type==='demon')updDemon(e,dt,P);
     else if(e.type==='skeleton')updSkeleton(e,dt,P);
@@ -1337,8 +1408,19 @@ function updateFx(dt){const P=G.p;
     f.t-=dt}
   G.fx=G.fx.filter(f=>f.t>0)}
 /* ---------- proyectiles ---------- */
+/** Parry de proyectil: el desviado vuelve al atacante; la roca de la catapulta se anula. */
 function deflect(pr){G.parries++;G.slowmo=Math.max(G.slowmo,.2);S.parry();
-  burst(pr.x,pr.y-(pr.z||0),10,'#8ef',200);addText(G.p.x,G.p.y-64,'¡PARRY!','#88eeff');}
+  burst(pr.x,pr.y-(pr.z||0),10,'#8ef',200);addText(G.p.x,G.p.y-64,'¡PARRY!','#88eeff');
+  /* v0.9.16: el proyectil desviado vuelve al atacante (si hay a quién devolverlo):
+     el parry se vuelve herramienta ofensiva. La roca de la catapulta no lleva src
+     (demasiado grande para desviarse): se anula como siempre */
+  const s=pr.src;
+  if(s&&!s.gone&&s.state!=='die'){
+    const sp=Math.hypot(pr.vx,pr.vy)||240;
+    const dx=s.x-pr.x,dy=s.y-pr.y,d=Math.hypot(dx,dy)||1;
+    pr.vx=dx/d*sp;pr.vy=dy/d*sp;pr.friendly=1;pr.life=Math.max(pr.life,.9);
+    return true}
+  return false}
 /* apunta al enemigo más cercano dentro del cono frontal */
 function aimTarget(P,maxD){let best=null,bd=maxD||460;
   for(const e of G.enemies){if(e.gone||e.state==='die')continue;
@@ -1436,7 +1518,7 @@ function updateProj(dt){const P=G.p;
         }
       }
     }
-    if(pr.type==='snake'&&G.p.state!=='dead'){
+    if(pr.type==='snake'&&!pr.friendly&&G.p.state!=='dead'){
       const dx=G.p.x-pr.x,dy=G.p.y-pr.y;
       const sp=Math.hypot(pr.vx,pr.vy);
       const cur=Math.atan2(pr.vy,pr.vx),want=Math.atan2(dy*.6,dx);
@@ -1455,8 +1537,8 @@ function updateProj(dt){const P=G.p;
     }
     if(pr.type==='fire'||pr.type==='bolt'||pr.type==='snake'||pr.type==='gbolt'||pr.type==='rock'){
       if(Math.random()<.7)G.parts.push({x:pr.x,y:pr.y-pr.z,vx:rnd(-20,20),vy:rnd(-20,20),life:.25,max:.25,c:pr.type==='fire'?'#f80':pr.type==='gbolt'?'#c8f':'#6e8',s:2.5,g:0});
-      if(P.state!=='dead'&&P.invuln<=0&&Math.abs(pr.x-P.x)<pr.r+13&&Math.abs(pr.y-P.y)<pr.r+11&&Math.abs(pr.z-P.z)<45){
-        if(P.parryT>0){deflect(pr);pr.life=0}
+      if(!pr.friendly&&P.state!=='dead'&&P.invuln<=0&&Math.abs(pr.x-P.x)<pr.r+13&&Math.abs(pr.y-P.y)<pr.r+11&&Math.abs(pr.z-P.z)<45){
+        if(P.parryT>0){if(!deflect(pr))pr.life=0}
         else{hurtPlayer(pr.dmg,pr.x,{poison:pr.type==='bolt'?1.5:0});pr.life=0}
       }
     }
@@ -1700,7 +1782,14 @@ function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
         if(e.gone||e.state==='die')continue;
         const dx=(e.x-P.x)*P.facing,dy=e.y-P.y;
         if(dx>0&&dx<190&&Math.abs(dy)<dx*.55+20){
-          e.slow=slow;abDamage(e,dmg,P.facing*60);
+          e.slow=slow;
+          /* v0.9.16: el cono congela de verdad (jefe y dragón excluidos, hiperalmados
+             por diseño): congelado = IA suspendida + ventana de shatter con el fuerte */
+          if(e.type!=='boss'&&e.type!=='dragon'){
+            if(!(e.frozen>0)){burst(e.x,e.y-(e.z||0)-e.r*.6,6,'#bdf',150);noise(.12,.1,'highpass',2500,5200)}
+            e.frozen=slow;
+          }
+          abDamage(e,dmg,P.facing*60);
         }
       }
     }
@@ -2816,6 +2905,7 @@ function drawClassPreview(x,y,cls){
   ctx.restore();
 }
 /* ---------- dibujo: enemigos ---------- */
+/** Dibuja un enemigo: sprite por tipo, cáscaras de hielo/piedra, flash y postura. */
 function drawEnemy(e){
   const sx=e.x-G.camX,sy=e.y-(e.z||0);
   shadow(sx,e.y,e.r*.85,e.z||0);
@@ -2851,6 +2941,22 @@ function drawEnemy(e){
   else if(e.type==='lantern')drawLantern(e);
   else if(e.type==='catapult')drawCatapult(e);
   else if(e.type==='gargoyle')drawGargoyle(e);
+  /* v0.9.16: cáscaras de estado — hielo (cristales azules) o piedra (gris con
+     grietas), el mismo lenguaje visual que la petrificación del jugador */
+  if(e.frozen>0){
+    ctx.fillStyle='rgba(140,200,255,.42)';
+    ctx.beginPath();ctx.ellipse(0,-e.r*.8,e.r+5,e.r+7,0,0,TAU);ctx.fill();
+    ctx.strokeStyle='rgba(225,242,255,.85)';ctx.lineWidth=1.5;
+    for(let i=0;i<3;i++){const a=i*TAU/3+.6;
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*(e.r+1),-e.r*.8+Math.sin(a)*(e.r+1));
+      ctx.lineTo(Math.cos(a)*(e.r+8),-e.r*.8+Math.sin(a)*(e.r+8));ctx.stroke()}
+  }else if(e.petT>0){
+    ctx.fillStyle='rgba(150,150,150,.55)';
+    ctx.beginPath();ctx.ellipse(0,-e.r*.8,e.r+4,e.r+6,0,0,TAU);ctx.fill();
+    ctx.strokeStyle='rgba(80,80,80,.8)';ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.moveTo(-e.r*.5,-e.r*1.3);ctx.lineTo(0,-e.r*.7);ctx.lineTo(-e.r*.35,-e.r*.25);
+    ctx.moveTo(e.r*.45,-e.r*1.15);ctx.lineTo(e.r*.1,-e.r*.6);ctx.stroke();
+  }
   if(e.flash>0){
     ctx.globalCompositeOperation='lighter';
     ctx.fillStyle='rgba(255,255,255,'+clamp(e.flash*4,0,.8)+')';
@@ -3988,9 +4094,10 @@ function drawGolem(e){
     ctx.beginPath();ctx.arc(14,-20,24,-1,.8);ctx.stroke()}
   ctx.restore();
 }
+/** Dibuja la mano del pantano: charco de fango y la mano según el estado (oculta, agarre, expuesta). */
 function drawHand(e){
   const st=e.state;
-  const k=st==='grabW'?clamp(1-e.t/.5,0,1):st==='retreat'?clamp(e.t/1.3,0,1):0;
+  const k=st==='grabW'?clamp(1-e.t/.5,0,1):st==='retreat'?clamp(e.t/1.3,0,1):(st==='yank'||st==='exposed')?1:0;
   /* charco de fango con ondas */
   ctx.fillStyle='#2a2018';
   ctx.beginPath();ctx.ellipse(0,0,20,7,0,0,TAU);ctx.fill();
