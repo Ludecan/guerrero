@@ -8,16 +8,20 @@ globalThis.innerWidth=1920;globalThis.innerHeight=1080;
 globalThis.__raf=null;
 globalThis.requestAnimationFrame=cb=>{globalThis.__raf=cb};
 globalThis.addEventListener=()=>{};
+globalThis.__cc={gradR:0,gradL:0,shadow:0,drawImage:0};
 const __ctxStub=new Proxy({},{
   get(t,k){return(...a)=>{
-    if(k==='createLinearGradient'||k==='createRadialGradient')return{addColorStop(){}};
+    if(k==='createLinearGradient'){__cc.gradL++;return{addColorStop(){}}}
+    if(k==='createRadialGradient'){__cc.gradR++;return{addColorStop(){}}}
     if(k==='measureText')return{width:0};
+    if(k==='drawImage')__cc.drawImage++;
     return undefined}},
-  set(){return true}
+  set(t,k,v){if(k==='shadowBlur'&&v)__cc.shadow++;return true}
 });
 const __cv={getContext:()=>__ctxStub,style:{},width:0,height:0,
   addEventListener:()=>{},getBoundingClientRect:()=>({left:0,top:0,width:960,height:540})};
-globalThis.document={getElementById:()=>__cv,addEventListener:()=>{}};
+globalThis.document={getElementById:()=>__cv,addEventListener:()=>{},
+  createElement:()=>({width:0,height:0,getContext:()=>__ctxStub})};
 `;
 
 const tests=`
@@ -547,6 +551,104 @@ console.log('== v0.9.15: R vuelve al menú y botón de pausa ==');
   ok(G.pauseBtn&&G.pauseBtn.w>0&&G.pauseBtn.h>0,'la pausa pinta el botón de menú (G.pauseBtn)');
   goTitle();
   ok(G.state==='title','goTitle desde la pausa → menú');
+}
+
+console.log('\\n== Fixes post-v0.9.16: clamp, pfire, paletas, compactación, glows ==');
+{
+  /* knockback sobre congelado/petrificado no debe sacar del mundo (el clamp vivía
+     después de un continue que los suspendía) */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',12,400);
+  e.frozen=2;e.kx=-400;
+  for(let i=0;i<60;i++)updateEnemies(1/60);
+  ok(e.x>=10,'congelado con knockback se queda dentro del mundo (x='+e.x.toFixed(1)+')');
+  const e2=addEnemy('orc',LEVEL_W-12,400);
+  e2.petT=1.5;e2.kx=400;
+  for(let i=0;i<60;i++)updateEnemies(1/60);
+  ok(e2.x<=LEVEL_W-10,'petrificado con knockback se queda dentro del mundo');
+}
+{
+  /* el rastro del pfire nace en update, no en draw: en pausa no debe acumular partículas */
+  G.clsIdx=0;resetGame();G.state='play';
+  G.proj.push({x:500,y:400,z:0,vx:0,vy:0,vz:0,r:10,dmg:0,type:'pfire',friendly:0,life:5});
+  G.state='pause';
+  const n0=G.parts.length;
+  for(let i=0;i<30;i++)draw();
+  ok(G.parts.length===n0,'el pfire no emite partículas durante la pausa');
+  G.state='play';
+  for(let i=0;i<60;i++)updateProj(1/60);
+  ok(G.parts.length>n0,'el pfire sí emite partículas en juego');
+}
+{
+  /* palAt cacheado: mismos colores que el blend original, consistente entre llamadas */
+  const z0=ZONES[0],z1=ZONES[1];
+  ok(palAt(100).sky0===z0.sky0,'palAt dentro de zona devuelve el color de zona');
+  const b=palAt(z1.x0);
+  ok(b.sky0!==z0.sky0&&b.sky0!==z1.sky0,'palAt en la frontera mezcla ambas zonas');
+  ok(hexc(palAt(z1.x0-299).sky0)[0]===hexc(z0.sky0)[0],'palAt cuantiza el blend sin saltos de color');
+  const p1=palAt(2399),p2=palAt(2399);
+  ok(p1.sky0===p2.sky0&&p1.tuft===p2.tuft,'palAt es consistente entre llamadas');
+}
+{
+  /* compactación in-place de partes: recorte a 350 y orden preservado */
+  G.clsIdx=0;resetGame();
+  G.parts.length=0;
+  for(let i=0;i<400;i++)G.parts.push({i:i,x:0,y:0,vx:0,vy:0,g:0,life:1,max:1,c:'#fff',s:1});
+  updateParts(1/60);
+  ok(G.parts.length===350,'updateParts recorta a 350 (tiene '+G.parts.length+')');
+  ok(G.parts[0].i===50,'el recorte conserva las más nuevas');
+  for(let i=0;i<G.parts.length;i++)if(i%2)G.parts[i].life=0;
+  updateParts(1/60);
+  ok(G.parts.length===175,'updateParts compacta en el lugar');
+  ok(G.parts[0].i===50&&G.parts[1].i===52,'orden preservado al compactar');
+}
+{
+  /* el resto de colecciones compacta sin perder orden */
+  G.clsIdx=0;resetGame();
+  G.gems.length=0;
+  for(let i=0;i<8;i++)G.gems.push({tag:i,x:G.p.x+300,y:400,vx:0,vy:0,tier:0,val:1,bob:0,life:1});
+  G.gems[1].life=0;G.gems[3].life=0;G.gems[5].life=0;G.gems[7].life=0;
+  updateGems(1/60);
+  ok(G.gems.length===4&&G.gems[0].tag===0&&G.gems[1].tag===2,'gemas: compacta y conserva orden');
+  G.proj.length=0;
+  for(let i=0;i<6;i++)G.proj.push({tag:i,x:G.p.x+100,y:400,z:0,vx:0,vy:0,vz:0,r:5,dmg:0,type:'fire',friendly:0,life:1});
+  G.proj[1].life=0;G.proj[4].life=0;
+  updateProj(1/60);
+  ok(G.proj.length===4&&G.proj[0].tag===0&&G.proj[3].tag===5,'proyectiles: compacta y conserva orden');
+  G.clouds.length=0;
+  for(let i=0;i<4;i++)G.clouds.push({tag:i,x:G.p.x+300,y:400,r:40,type:'poison',life:1,max:1,t:0,warn:0,track:0,dmg:0,tick:9});
+  G.clouds[0].life=0;G.clouds[2].life=0;
+  updateClouds(1/60);
+  ok(G.clouds.length===2&&G.clouds[0].tag===1&&G.clouds[1].tag===3,'nubes: compacta y conserva orden');
+  G.pickups.length=0;
+  for(let i=0;i<4;i++)G.pickups.push({tag:i,x:G.p.x+300,y:400,type:'hp',bob:0,gone:false});
+  G.pickups[1].gone=true;G.pickups[3].gone=true;
+  updatePickups(1/60);
+  ok(G.pickups.length===2&&G.pickups[0].tag===0&&G.pickups[1].tag===2,'pickups: compacta y conserva orden');
+}
+{
+  /* el clima de luciérnagas respeta su cap con el contador incremental */
+  G.clsIdx=0;resetGame();
+  G.weather={type:'fireflies',t:1,dur:1e9};G.wparts.length=0;
+  let fly=0;
+  for(let i=0;i<600;i++){updateWeather(1/60);
+    fly=G.wparts.filter(p=>p.k==='fly').length;
+    if(fly>27)break}
+  ok(fly>0&&fly<=27,'luciérnagas: cap respetado ('+fly+')');
+}
+{
+  /* en régimen estable el dibujo caliente no crea gradientes ni shadowBlur por frame */
+  G.clsIdx=0;resetGame();G.state='bench';
+  addEnemy('orc',G.p.x+150,400);addEnemy('demon',G.p.x-150,420);
+  G.weather={type:'embers',t:3,dur:1e9};
+  for(let i=0;i<60;i++)G.wparts.push({k:'ember',x:rnd(0,W),y:rnd(0,H),vx:0,vy:0,life:9,max:9,s:2,ph:0,c:'#f80'});
+  for(let i=0;i<10;i++)G.gems.push({x:G.p.x+200+i*10,y:400,vx:0,vy:0,tier:i%5,val:1,bob:0,life:9});
+  for(let i=0;i<20;i++)draw(); /* warm-up: construye los sprites cacheados */
+  __cc.gradR=0;__cc.gradL=0;__cc.shadow=0;__cc.drawImage=0;
+  for(let i=0;i<60;i++)draw();
+  ok(__cc.gradR/60<40,'gradientes radiales por frame en régimen: '+(__cc.gradR/60).toFixed(1));
+  ok(__cc.shadow===0,'sin shadowBlur por frame con orc y demonio: '+__cc.shadow);
+  ok(__cc.drawImage>0,'los glows se blitean con drawImage ('+__cc.drawImage+')');
 }
 
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
