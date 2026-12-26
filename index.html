@@ -347,7 +347,7 @@ function hurtPlayer(dmg,srcX,o={}){const P=G.p;
   addText(P.x,P.y-58,'-'+Math.round(dmg),'#ff6a5e');
   burst(P.x,P.y-24,8,'#c33',120);
   if(P.hp<=0){P.hp=0;P.state='dead';P.deadT=0;Music.stop();S.lose()}}
-/** Aplica el golpe del jugador en rango, con multiplicadores de combo, remate, riposte y shatter. */
+/** Aplica el golpe del jugador en rango: combo, remate, riposte, shatter y juice. */
 function playerHits(def){const P=G.p;
   const hx=P.x+P.facing*def.range*.6;
   for(const e of G.enemies){
@@ -358,7 +358,8 @@ function playerHits(def){const P=G.p;
       P.atkHits.add(e.id);
       let dmg=def.dmg*P.st.dmg;
       if(P.riposte>0)dmg*=2;
-      if(e.state==='stagger')dmg*=1.5;
+      /* v0.9.17 (R1): el +50 % de apertura se aplica en damageEnemy y cubre todos
+         los estados abiertos (antes solo existía para el stagger) */
       /* v0.9.16: shatter — el fuerte quiebra a congelados/petrificados (daño ×2 y
          estalla la cáscara): el hielo deja de ser solo slow y la mirada de la
          gorgona se vuelve una trampa. Cue sin texto: partículas + sonido propio */
@@ -387,16 +388,30 @@ function playerHits(def){const P=G.p;
     }
   }
 }
-/** Aplica daño del jugador a un enemigo: flash, knockback, combo, juice y muerte. */
+/* ---------- reglas del mundo (v0.9.17) ---------- */
+/** ¿El enemigo está en un estado abierto? La apertura universal paga +50 % de daño recibido. */
+function isOpenState(e){
+  if(e.frozen>0||e.petT>0)return true;
+  return e.state==='stagger'||e.state==='tired'||e.state==='exposed'||
+    e.state==='brittle'||e.state==='retreat'||e.state==='yank';
+}
+/** ¿El enemigo es no-muerto? El fuego de las habilidades lo castiga con ×1.5. */
+function isUndead(e){return e.type==='skeleton'||e.type==='ghost'||e.type==='wight'||e.type==='deathknight'}
+/** Aplica daño del jugador a un enemigo: apertura universal, flash, knockback, combo, juice y muerte. */
 function damageEnemy(e,dmg,kb,def){
   /* v0.9.16: un DK congelado/petrificado no puede mantener su guardia */
   if(e.type==='deathknight'&&e.state==='guard'&&!(e.frozen>0)&&!(e.petT>0)){dkParry(e);return}
+  /* R1 (v0.9.17): todo estado abierto paga +50 %; el cue es el número dorado y
+     los destellos (sin texto, por diseño) */
+  const open=isOpenState(e);
+  if(open)dmg*=1.5;
   e.hp-=dmg;e.flash=.12;e.kx+=kb*(1-(EDEF[e.type].kbRes||0));
   e.hitT=.16;e.hitDir=sgn(kb)||1;
   G.comboHits++;G.comboT=2.2;
   const col=e.type==='skeleton'?'#cfc6a8':e.type==='demon'?'#f80':'#8b9';
   burst(e.x,e.y-(e.z||0)-e.r*.6,6,col,140);
-  addText(e.x+rnd(-6,6),e.y-(e.z||0)-e.r-14,Math.round(dmg),G.p.riposte>0?'#ffd76a':'#fff');
+  if(open)burst(e.x,e.y-(e.z||0)-e.r*.6,4,'#ffd76a',150);
+  addText(e.x+rnd(-6,6),e.y-(e.z||0)-e.r-14,Math.round(dmg),(G.p.riposte>0||open)?'#ffd76a':'#fff');
   addHitstop(def&&def.heavy?.09:.05);addShake(def.shake);
   if(def&&def.heavy)S.heavy();else S.hit();
   if(e.hp<=0)killEnemy(e)}
@@ -1504,12 +1519,32 @@ function aimTarget(P,maxD){let best=null,bd=maxD||460;
 function shootVec(P,ang,sp,dmg,type,extra){
   G.proj.push(Object.assign({x:P.x+P.facing*12,y:P.y,z:P.z+26,
     vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp*.6,vz:0,r:8,dmg,type,friendly:1,life:1.3},extra||{}))}
-/** Explosión de la bola de fuego: daño en área (radio 85) a los enemigos cercanos. */
+/** Explosión de la bola de fuego: área 85, ×1.5 a no-muertos y detonación de nubes de veneno. */
 function fireExplode(pr){const dm=G.p.st.dmg,r=85;
   G.fx.push({k:'nova',x:pr.x,y:pr.y,r,t:.35,max:.35,c:'255,140,40'});
   burst(pr.x,pr.y,16,'#f80',220);S.heavy();addShake(6);
   for(const e of G.enemies){if(e.gone||e.state==='die')continue;
-    if(Math.hypot(e.x-pr.x,e.y-pr.y)<r+e.r)abDamage(e,26*dm,sgn(e.x-pr.x||1)*200)}}
+    if(Math.hypot(e.x-pr.x,e.y-pr.y)<r+e.r)abDamage(e,26*dm,sgn(e.x-pr.x||1)*200,1)}
+  /* R2 (v0.9.17): el fuego detona las nubes de veneno cercanas */
+  detonatePoison(pr.x,pr.y,r);
+}
+/** Detona las nubes de veneno cercanas a un fuego: explosión tóxica que daña enemigos. */
+function detonatePoison(x,y,R){
+  for(const c of G.clouds.slice()){
+    if(c.life<=0||c.type!=='poison')continue;
+    if(Math.hypot(c.x-x,c.y-y)>=R+c.r)continue;
+    c.life=0;
+    const r2=c.r*1.25;
+    G.fx.push({k:'nova',x:c.x,y:c.y,r:r2,t:.35,max:.35,c:'120,220,90'});
+    burst(c.x,c.y-10,14,'#6d5',200);burst(c.x,c.y-10,8,'#9e6',150);
+    S.poison();noise(.2,.14,'lowpass',800,150);
+    for(const o of G.enemies){
+      if(o.gone||o.state==='die'||o.type==='boss')continue;
+      if(Math.hypot(o.x-c.x,o.y-c.y)<r2+o.r){o.hp-=20;o.flash=.12;if(o.hp<=0)killEnemy(o)}
+    }
+  }
+  G.clouds=G.clouds.filter(c=>c.life>0);
+}
 /* disparos/hechizos por clase (golpe fuerte y débil a distancia) */
 const CLASS_FIRE={
   missile(P,def){const t=aimTarget(P);
@@ -1768,8 +1803,15 @@ function updateGems(dt){const P=G.p;
   G.gems.length=n;
 }
 /* ---------- habilidades automáticas ---------- */
-function abDamage(e,dmg,kbx){e.hp-=dmg;e.flash=.1;
+/** Daño de habilidades: apertura universal (+50 %) y fuego ×1.5 contra no-muertos. */
+function abDamage(e,dmg,kbx,fire){
+  /* R1/R2 (v0.9.17): bonificaciones de regla; cue sin texto: destellos dorados */
+  const open=isOpenState(e),burn=!!fire&&isUndead(e);
+  if(open)dmg*=1.5;
+  if(burn)dmg*=1.5;
+  e.hp-=dmg;e.flash=.1;
   burst(e.x,e.y-(e.z||0)-e.r*.5,4,'#ffd76a',120);
+  if(open||burn)burst(e.x,e.y-(e.z||0)-e.r*.5,5,'#ffe9a0',170);
   if(kbx)e.kx+=kbx;
   if(e.hp<=0)killEnemy(e);
 }
@@ -1777,7 +1819,7 @@ function strikeAt(e,dmg){G.fx.push({k:'bolt',x:e.x,y:e.y,t:.18,max:.18});
   noise(.12,.12,'highpass',2000,700);
   abDamage(e,dmg,0);
 }
-/** Habilidades automáticas (rayo, nova, hielo, orbitantes, aura, flecha astral): cds y efectos. */
+/** Habilidades automáticas (rayo, nova, hielo, orbitantes, aura, flecha astral): cds, efectos y detonación de nubes. */
 function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
   const dm=P.st.dmg;
   if(ab.orbit>0){
@@ -1851,8 +1893,10 @@ function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
       for(const e of G.enemies){
         if(e.gone||e.state==='die')continue;
         const d=Math.hypot(e.x-P.x,e.y-P.y);
-        if(d<r+e.r)abDamage(e,dmg,sgn(e.x-P.x||1)*220);
+        if(d<r+e.r)abDamage(e,dmg,sgn(e.x-P.x||1)*220,1); /* 1 = fuego (R2) */
       }
+      /* R2 (v0.9.17): la nova detona las nubes de veneno a su alcance */
+      detonatePoison(P.x,P.y,r);
     }
   }
   if(ab.ice>0){
@@ -1869,11 +1913,13 @@ function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
           e.slow=slow;
           /* v0.9.16: el cono congela de verdad (jefe y dragón excluidos, hiperalmados
              por diseño): congelado = IA suspendida + ventana de shatter con el fuerte */
-          if(e.type!=='boss'&&e.type!=='dragon'){
-            if(!(e.frozen>0)){burst(e.x,e.y-(e.z||0)-e.r*.6,6,'#bdf',150);noise(.12,.1,'highpass',2500,5200)}
-            e.frozen=slow;
-          }
+          const canFreeze=e.type!=='boss'&&e.type!=='dragon';
+          const fresh=canFreeze&&!(e.frozen>0);
+          if(fresh){burst(e.x,e.y-(e.z||0)-e.r*.6,6,'#bdf',150);noise(.12,.1,'highpass',2500,5200)}
           abDamage(e,dmg,P.facing*60);
+          /* v0.9.17 (R1): el congelado se asigna después del daño para que el propio
+             hit de hielo no se bonifique con la apertura que él mismo crea */
+          if(fresh)e.frozen=slow;
         }
       }
     }
