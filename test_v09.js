@@ -864,6 +864,44 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   ok(Math.abs((70-e.hp)-24)<.01,'espalda (x2) + apertura (x1.5) = x3');
 }
 
+console.log('== v0.9.18 clerigo: santuario + espeed ==');
+{
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+100,G.p.y);
+  const base=EDEF.orc.speed;
+  ok(espeed(e)===base,'espeed sin modificadores = velocidad base');
+  e.slow=2;
+  ok(Math.abs(espeed(e)-base*.5)<.01,'el slow corta a la mitad (x0.5)');
+  e.slow=0;e.sanctT=1;
+  ok(Math.abs(espeed(e)-base*.8)<.01,'el santuario ralentiza x0.8');
+  e.slow=2;
+  ok(Math.abs(espeed(e)-base*.4)<.01,'slow + santuario apilan (x0.4)');
+}
+{
+  G.clsIdx=4;resetGame();
+  ok(G.p.cls.id==='cleric','clsIdx 4 es el clerigo');
+  castUlt(G.p);
+  ok(G.p.state==='ult'&&G.p.ult==='sanctuary','el clerigo canaliza el santuario');
+  ok(G.sanct===null,'durante la canalizacion el santuario aun no esta sembrado');
+  for(let i=0;i<70;i++)updatePlayer(.016);
+  ok(G.sanct&&G.sanct.r===170&&Math.abs(G.sanct.t-6)<.1,'la canalizacion de 1 s siembra el santuario r170 por 6 s');
+}
+{
+  G.clsIdx=4;resetGame();
+  G.p.poison=3;G.p.hp=50;
+  G.sanct={x:G.p.x,y:G.p.y,r:170,t:6,max:6};
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  updateSanct(.016);
+  ok(e.sanctT>0,'los enemigos de dentro reciben sanctT');
+  ok(Math.abs(espeed(e)-EDEF.orc.speed*.8)<.01,'su velocidad baja x0.8');
+  ok(G.p.poison===0,'el santuario desintoxica al jugador de dentro');
+  G.clouds.push({x:G.p.x+20,y:G.p.y,r:40,type:'poison',life:2,max:2,t:0,warn:0,track:0,dmg:6,tick:0});
+  updateSanct(.016);
+  ok(G.clouds.length===0,'el santuario purifica las nubes que entran');
+  for(let i=0;i<70;i++)updateSanct(.016);
+  ok(G.p.hp>50,'el santuario cura dentro (regen rapida)');
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;

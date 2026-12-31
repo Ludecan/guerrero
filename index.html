@@ -350,6 +350,8 @@ function castUlt(P){const u=ULTS[P.cls.id];
     noise(.2,.14,'bandpass',300,1400);tone(180,90,.18,'sawtooth',.12)}
   else if(P.cls.id==='thief'){P.veil=3.5;
     burst(P.x,P.y-24,18,'#3a3a4a',120);noise(.3,.14,'lowpass',800,150);tone(140,60,.3,'sine',.12)}
+  else if(P.cls.id==='cleric'){P.state='ult';P.ult='sanctuary';
+    tone(659,659,.3,'sine',.08);tone(988,988,.4,'sine',.06)}
 }
 /** Tick del torbellino (guerrero): el anillo completo por el dano repartido en 3 pasos
     (x1.3 del fuerte en total). El 1ro shatterea congelados/petrificados (x2 en ese tick,
@@ -456,6 +458,9 @@ function isUndead(e){return e.type==='skeleton'||e.type==='ghost'||e.type==='wig
 function isPlant(e){return e.type==='dryad'||e.type==='spore'}
 /** ¿No-muerto dócil? El sagrado lo atontona; al DK —su élite— y a los jefes no les funciona. */
 function isWeakUndead(e){return e.type==='skeleton'||e.type==='ghost'||e.type==='wight'}
+/** v0.9.18: velocidad actual de un enemigo — base × slow (×0.5) × lentitud sagrada (×0.8).
+    Centraliza el calculo para que el santuario del clerigo pueda ralentizar sin tocar cada IA. */
+function espeed(e){return EDEF[e.type].speed*(e.slow>0?.5:1)*(e.sanctT>0?.8:1)}
 /** Aplica daño del jugador a un enemigo: apertura universal, flash, knockback, combo, juice y muerte.
     o.back (crit por la espalda del pirico): numero blanco agrandado + crujido seco; si ya hay
     dorado (apertura/riposte) gana el dorado. */
@@ -596,6 +601,13 @@ function updatePlayer(dt){const P=G.p;
       const tickT=[.15,.45,.75];
       if(P.ultTick<3&&P.ultT>=tickT[P.ultTick])whirlTick(P,++P.ultTick);
       if(P.ultT>=1){P.state='idle';P.t=0;P.ult=null}
+    }
+    else if(P.ult==='sanctuary'){
+      /* canalizacion 1 s: motas doradas ascendentes; al terminar siembra el suelo sagrado */
+      if(Math.random()<dt*14)G.parts.push({x:P.x+rnd(-26,26),y:P.y+rnd(-4,4),
+        vx:0,vy:-rnd(24,56),life:.6,max:.6,c:'#ffe9a0',s:2,g:0});
+      if(P.ultT>=1){G.sanct={x:P.x,y:P.y,r:170,t:6,max:6};P.state='idle';P.t=0;P.ult=null;
+        tone(523,523,.3,'sine',.1);tone(784,784,.4,'sine',.08)}
     }
   }else if(st==='parry'){
     P.t+=dt;if(P.t>=.34){P.state='idle';P.t=0}
@@ -762,7 +774,7 @@ function doParry(e){const P=G.p;
   addText(P.x,P.y-64,'¡PARRY!','#88eeff');
 }
 /** IA de la araña (y madre): zigzag hacia el jugador y mordisco telegrafiado que envenena. */
-function updSpider(e,dt,P){const big=e.type==='mother',sp=EDEF[e.type].speed;
+function updSpider(e,dt,P){const big=e.type==='mother',sp=espeed(e);
   e.ph+=dt*10;
   if(e.state==='walk'){
     const ty=P.y+e.tyOff*.5,dx=P.x-e.x,dy=ty-e.y,d=Math.hypot(dx,dy);
@@ -975,7 +987,7 @@ function updBoss(b,dt,P){
 /* ---------- IA: nuevos enemigos ---------- */
 /** IA del fantasma: avanza inexorable, daña al contacto y escarcha a quien atraviesa. */
 function updGhost(e,dt,P){
-  const sp=EDEF.ghost.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*4;
   e.z=18+Math.sin(e.ph)*6;
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
@@ -1000,7 +1012,7 @@ function updGhost(e,dt,P){
 }
 /** IA del hombre lobo (y alfa): órbita, embestida telegrafiada y enfurece bajo 40 % de vida. */
 function updWolf(e,dt,P){const big=e.type==='wolfalpha';
-  const base=EDEF[e.type].speed*(e.slow>0?.5:1);
+  const base=espeed(e);
   const enr=!big&&e.hp<e.maxhp*.4;
   const sp=base*(enr?1.35:1);
   e.ph+=dt*(e.state==='lunge'?20:10);
@@ -1029,7 +1041,7 @@ function updWolf(e,dt,P){const big=e.type==='wolfalpha';
 }
 /** IA del orco-gorila: levanta los brazos (windup) y barre con brazos larguísimos. */
 function updOrc(e,dt,P){
-  const sp=EDEF.orc.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*6;
   if(e.state==='walk'){
     const dx=P.x-e.x,dy=P.y+e.tyOff*.3-e.y,d=Math.hypot(dx,dy);
@@ -1048,7 +1060,7 @@ function updOrc(e,dt,P){
 }
 /** IA de la gorgona: a distancia, lanza serpientes teledirigidas y mira que petrifica en cono. */
 function updGorgon(e,dt,P){
-  const sp=EDEF.gorgon.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*5;
   if(e.state==='walk'){
     const dx=P.x-e.x,dy=P.y+e.tyOff*.4-e.y,d=Math.hypot(dx,dy)||1;
@@ -1092,7 +1104,7 @@ function updGorgon(e,dt,P){
 }
 /** IA del dragón: vuelo, aliento cónico telegrafiado, cola y rasante que deja fuego a su paso. */
 function updDragon(e,dt,P){
-  const sp=EDEF.dragon.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*4;
   /* v0.9.7: la cabeza se inclina hacia el suelo al cargar/soltar aliento y en la rasante */
   e.headDown=(e.state==='breath'||e.state==='flame'||e.state==='passW'||e.state==='pass')?1:0;
@@ -1164,7 +1176,7 @@ function dkParry(e){const P=G.p;
 }
 /** IA del Death Knight: combo de montante, guardia pareable, salto-onda, embestida e invocación. */
 function updDK(e,dt,P){
-  const sp=EDEF.deathknight.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*8;
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
   e.facing=P.x>e.x?1:-1;
@@ -1232,7 +1244,7 @@ function updDK(e,dt,P){
 /* ---------- IA: enemigos con identidad por zona (v0.8) ---------- */
 /** IA del jabalí: deambula y embiste en su carril (pareable); queda agotado tras embestir. */
 function updBoar(e,dt,P){
-  const sp=EDEF.boar.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*(e.state==='charge'?22:8);
   if(e.state==='walk'){
     const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
@@ -1255,8 +1267,9 @@ function updBoar(e,dt,P){
     e.t-=dt;if(e.t<=0)e.state='walk';
   }
 }
+/** IA de la dríade: huye del jugador, cura a las aliadas cercanas (+2 cada 0.5 s) y daña al contacto. */
 function updDryad(e,dt,P){
-  const sp=EDEF.dryad.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*3;
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
   if(d<130){e.x-=dx/d*sp*dt*1.5;e.y-=dy/d*sp*dt}
@@ -1277,7 +1290,7 @@ function updDryad(e,dt,P){
 }
 /** IA de la puma: acecha sigilosa, salta al acecho y queda expuesta tras el salto. */
 function updPuma(e,dt,P){
-  const sp=EDEF.puma.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*(e.state==='lunge'?18:6);
   if(e.state==='lurk'){
     const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
@@ -1300,8 +1313,10 @@ function updPuma(e,dt,P){
     e.t-=dt;if(e.t<=0){e.state='lurk';e.atkCd=2.2}
   }
 }
+/** IA del esporador: persigue al jugador y envenena al contacto; al morir suelta una nube
+    de veneno (salvo que lo mate el fuego, que calcina la carga). */
 function updSpore(e,dt,P){
-  const sp=EDEF.spore.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*4;
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
   if(d>50){e.x+=dx/d*sp*dt;e.y+=dy/d*sp*dt*.7}
@@ -1313,7 +1328,7 @@ function updSpore(e,dt,P){
 }
 /** IA del golem de brasas: tanque lento cuyo golpe aplica quemadura; al morir estalla. */
 function updGolem(e,dt,P){
-  const sp=EDEF.golem.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*4;
   /* v0.9.16: las grietas brasas echan ascuas cuando queda poco de vida: el aviso
      visual de que va a estallar al morir */
@@ -1374,8 +1389,10 @@ function updHand(e,dt,P){
     if(e.t<=0){e.state='hide';e.atkCd=2.2}
   }
 }
+/** IA del wight: persigue y drena vida al cuerpo a cuerpo (daña al jugador y se cura el 60 %);
+    el sagrado lo atontona. */
 function updWight(e,dt,P){
-  const sp=EDEF.wight.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*7;
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
   if(d>60){e.x+=dx/d*sp*dt;e.y+=dy/d*sp*dt*.8}
@@ -1393,7 +1410,7 @@ function updWight(e,dt,P){
 }
 /** IA del portador de la lámpara: mantiene distancia, su burst marca y deja el farol recuperándose. */
 function updLantern(e,dt,P){
-  const sp=EDEF.lantern.speed*(e.slow>0?.5:1);
+  const sp=espeed(e);
   e.ph+=dt*5;
   const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)||1;
   if(e.state==='walk'){
@@ -1478,6 +1495,7 @@ function updateEnemies(dt){const P=G.p;
     e.flash=Math.max(0,e.flash-dt);
     e.hitT=Math.max(0,(e.hitT||0)-dt);
     e.slow=Math.max(0,(e.slow||0)-dt);
+    e.sanctT=Math.max(0,(e.sanctT||0)-dt);
     e.x+=e.kx*dt;
     e.kx*=Math.max(0,1-8*dt);
     if(e.state==='die'){e.t+=dt;
@@ -1963,6 +1981,42 @@ function purifyPoison(x,y,R){
   if(did){tone(660,990,.18,'sine',.06);tone(990,1320,.22,'sine',.04)}
   G.clouds=G.clouds.filter(c=>c.life>0);
 }
+/** v0.9.18: el sagrado también disuelve nubes de fuego cercanas (vapor, sin daño):
+    apaga el suelo quemado del dragon — espejo radial de purifyPoison. */
+function snuffFire(x,y,R){
+  let did=false;
+  for(const c of G.clouds){
+    if(c.life<=0||c.type!=='fire')continue;
+    if(Math.hypot(c.x-x,c.y-y)>=R+c.r)continue;
+    c.life=0;did=true;
+    G.fx.push({k:'nova',x:c.x,y:c.y,r:c.r*1.2,t:.3,max:.3,c:'220,235,245'});
+    burst(c.x,c.y-10,10,'#dfe8ee',150);
+  }
+  if(did)noise(.3,.14,'highpass',1200,3200);
+  G.clouds=G.clouds.filter(c=>c.life>0);
+}
+/** v0.9.18: Santuario del clerigo — suelo sagrado (6 s) que cura y desintoxica al jugador
+    dentro, purifica las nubes que entran y ralentiza x0.8 a los no-jefes (jefe y dragon
+    fuera, hiperalmadura). La siembra la hace la canalizacion del ultimate. */
+function updateSanct(dt){const s=G.sanct;if(!s)return;
+  s.t-=dt;
+  if(s.t<=0){G.sanct=null;return}
+  const P=G.p;
+  purifyPoison(s.x,s.y,s.r);snuffFire(s.x,s.y,s.r);
+  if(P&&P.state!=='dead'&&Math.hypot(P.x-s.x,P.y-s.y)<s.r){
+    P.healAcc+=1.5*dt;
+    if(P.healAcc>=1){const h=Math.floor(P.healAcc);P.healAcc-=h;
+      P.hp=Math.min(P.maxhp,P.hp+h);burst(P.x,P.y-40,2,'#7d7',60)}
+    if(P.poison>0||P.burn>0){P.poison=0;P.burn=0;
+      burst(P.x,P.y-30,8,'#ffe9a0',120);tone(660,990,.15,'sine',.05)}
+  }
+  for(const e of G.enemies){
+    if(e.gone||e.state==='die'||e.type==='boss'||e.type==='dragon')continue;
+    if(Math.hypot(e.x-s.x,e.y-s.y)<s.r+e.r)e.sanctT=.4;
+  }
+  if(Math.random()<dt*12)G.parts.push({x:s.x+rnd(-s.r*.8,s.r*.8),y:s.y+rnd(-10,10),
+    vx:rnd(-6,6),vy:-rnd(24,54),life:.8,max:.8,c:'#ffe9a0',s:2,g:0});
+}
 /** Habilidades automáticas (rayo, nova, hielo, orbitantes, aura, flecha astral): cds, efectos y nubes (fuego detona veneno, hielo apaga fuego). */
 function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
   const dm=P.st.dmg;
@@ -2237,6 +2291,8 @@ function updateDirector(dt){
   e.ambient=1;
   dirCd=(1.0+rnd(0,.9))/sm;
 }
+/** Simula un frame de juego: jugador, enemigos, proyectiles, nubes, items, gemas, habilidades,
+    santuario, efectos, clima, cámara y progreso. */
 function update(dt){G.playT+=dt;
   G.hurtFlash=Math.max(0,G.hurtFlash-dt);
   updatePlayer(dt);
@@ -2246,6 +2302,7 @@ function update(dt){G.playT+=dt;
   updatePickups(dt);
   updateGems(dt);
   updateAbilities(dt);
+  updateSanct(dt);
   updateFx(dt);
   updateParts(dt);
   updateWeather(dt);
@@ -5240,6 +5297,26 @@ function drawCardIcon(icon,x,y){
 }
 /* ---------- dibujo: despacho principal ---------- */
 /** Despacho de dibujo por frame: capas del mundo, viñeta, HUD y overlay del estado actual. */
+/** v0.9.18: sello del santuario grabado en el suelo — anillo dorado-verdoso pulsante,
+    runas que rotan y bruma blanda; se dibuja bajo las entidades y se apaga al final. */
+function drawSanct(){const s=G.sanct;if(!s)return;
+  const sx=s.x-G.camX,sy=s.y,k=clamp(s.t/1.2,0,1);
+  ctx.save();
+  const mg=ctx.createRadialGradient(sx,sy,4,sx,sy,s.r);
+  mg.addColorStop(0,'rgba(180,255,190,'+(.10*k)+')');mg.addColorStop(1,'rgba(180,255,190,0)');
+  ctx.fillStyle=mg;ctx.beginPath();ctx.ellipse(sx,sy,s.r,s.r*.5,0,0,TAU);ctx.fill();
+  const pul=.96+.03*Math.sin(G.t*3);
+  ctx.strokeStyle='rgba(255,225,140,'+(.55*k)+')';ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.ellipse(sx,sy,s.r*pul,s.r*.5*pul,0,0,TAU);ctx.stroke();
+  ctx.strokeStyle='rgba(150,255,180,'+(.4*k)+')';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.ellipse(sx,sy,s.r*.62,s.r*.31,0,0,TAU);ctx.stroke();
+  ctx.fillStyle='rgba(255,235,170,'+(.5*k)+')';
+  for(let i=0;i<6;i++){const ang=G.t*.8+i*TAU/6;
+    ctx.beginPath();ctx.arc(sx+Math.cos(ang)*s.r*.78,sy+Math.sin(ang)*s.r*.39,2.2,0,TAU);ctx.fill()}
+  ctx.restore();
+}
+/** Dibuja un frame completo: fondo, suelo, decorados, santuario, entidades, nubes,
+    proyectiles, efectos, partículas, clima, viñeta, HUD y pantallas. */
 function draw(){
   const shx=G.shake?rnd(-G.shake,G.shake):0,shy=G.shake?rnd(-G.shake,G.shake)*.6:0;
   resetCtxStack();
@@ -5248,6 +5325,7 @@ function draw(){
   drawBG();
   drawGround();
   drawDecos(false);
+  drawSanct();
   drawEntities();
   drawClouds();
   drawProj();
