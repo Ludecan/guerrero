@@ -348,8 +348,13 @@ function castUlt(P){const u=ULTS[P.cls.id];
   addText(P.x,P.y-64,'¡'+u.name+'!','#ffd76a');
   if(P.cls.id==='knight'){P.state='ult';P.ult='whirl';
     noise(.2,.14,'bandpass',300,1400);tone(180,90,.18,'sawtooth',.12)}
+  else if(P.cls.id==='paladin'){P.state='ult';P.ult='judgment';
+    tone(131,131,.5,'sawtooth',.09);tone(523,523,.4,'triangle',.07)}
   else if(P.cls.id==='thief'){P.veil=3.5;
     burst(P.x,P.y-24,18,'#3a3a4a',120);noise(.3,.14,'lowpass',800,150);tone(140,60,.3,'sine',.12)}
+  else if(P.cls.id==='mage'){P.state='ult';P.ult='meteor';
+    const t=aimTarget(P);P.ultTarget=t?{x:t.x,y:t.y}:{x:P.x+P.facing*200,y:P.y};
+    noise(.1,.1,'bandpass',1200,2600)}
   else if(P.cls.id==='cleric'){P.state='ult';P.ult='sanctuary';
     tone(659,659,.3,'sine',.08);tone(988,988,.4,'sine',.06)}
 }
@@ -374,6 +379,44 @@ function whirlTick(P,n){
     if(n===3&&e.state!=='die'&&e.type!=='boss'&&e.type!=='dragon'){
       e.state='stagger';e.t=1.1;noise(.12,.13,'lowpass',420,120)}
   }
+}
+/** Impacto del Juicio divino (paladin): nova sagrada r200 x3 el fuerte, atontona a los
+    no-muertos dociles 1.5 s, purifica veneno y apaga fuego, y cura +10 al paladin. */
+function judgmentImpact(P){
+  const R=200,dmg=P.defs.heavy.dmg*3*P.st.dmg;
+  G.fx.push({k:'judg',x:P.x,y:P.y,t:.5,max:.5});
+  G.fx.push({k:'nova',x:P.x,y:P.y-10,r:R,t:.45,max:.45,c:'255,225,150'});
+  burst(P.x,P.y-20,26,'#ffe9a0',260);burst(P.x,P.y-20,14,'#fff',180);
+  S.heavy();addShake(8);addHitstop(.08);
+  tone(523,523,.4,'triangle',.13);tone(659,659,.45,'triangle',.1);tone(784,784,.5,'triangle',.09);
+  tone(131,131,.5,'sawtooth',.08);
+  for(const e of G.enemies){
+    if(e.gone||e.state==='die')continue;
+    if(Math.hypot(e.x-P.x,e.y-P.y)<R+e.r){
+      abDamage(e,dmg,sgn(e.x-P.x||1)*200,0);
+      if(!e.gone&&e.state!=='die'&&e.state!=='stagger'&&isWeakUndead(e)){
+        e.state='stagger';e.t=1.5;
+        burst(e.x,e.y-(e.z||0)-e.r*.6,6,'#ffe9a0',150)}
+    }
+  }
+  purifyPoison(P.x,P.y,R);snuffFire(P.x,P.y,R);
+  P.hp=Math.min(P.maxhp,P.hp+10);addText(P.x,P.y-64,'+10','#7d7');burst(P.x,P.y-30,10,'#7d7',120);
+}
+/** Impacto del Meteoro (mago): roca de fuego r150 x3 el fuerte CON bandera de fuego — aplica
+    todas las reglas de fuego (x1.5 no-muertos/vegetales, fractura termica, calcina esporadores)
+    y detona las nubes de veneno del radio. Sin dano propio (friendly fire es la R3 pendiente). */
+function meteorImpact(P,T){
+  const R=150,dmg=P.defs.heavy.dmg*3*P.st.dmg;
+  G.flashT=.15;
+  G.fx.push({k:'nova',x:T.x,y:T.y,r:R,t:.4,max:.4,c:'255,140,40'});
+  burst(T.x,T.y-10,30,'#f80',300);burst(T.x,T.y-10,16,'#fc0',200);
+  S.heavy();addShake(12);addHitstop(.1);
+  tone(90,30,.5,'sawtooth',.2);noise(.4,.2,'lowpass',500,80);
+  for(const e of G.enemies){
+    if(e.gone||e.state==='die')continue;
+    if(Math.hypot(e.x-T.x,e.y-T.y)<R+e.r)abDamage(e,dmg,sgn(e.x-T.x||1)*240,1);
+  }
+  detonatePoison(T.x,T.y,R);
 }
 /** Aplica daño enemigo al jugador con i-frames, knockback, estados y muerte.
     Con o.noKill el golpe nunca baja de 1 HP (veneno). */
@@ -608,6 +651,26 @@ function updatePlayer(dt){const P=G.p;
         vx:0,vy:-rnd(24,56),life:.6,max:.6,c:'#ffe9a0',s:2,g:0});
       if(P.ultT>=1){G.sanct={x:P.x,y:P.y,r:170,t:6,max:6};P.state='idle';P.t=0;P.ult=null;
         tone(523,523,.3,'sine',.1);tone(784,784,.4,'sine',.08)}
+    }
+    else if(P.ult==='judgment'){
+      /* canalizacion 0.8 s: motas de luz que suben; al cierre, nova sagrada + cura */
+      if(Math.random()<dt*16)G.parts.push({x:P.x+rnd(-20,20),y:P.y+rnd(-10,6),
+        vx:0,vy:-rnd(30,70),life:.5,max:.5,c:'#ffe9a0',s:2,g:0});
+      if(P.ultT>=.8){
+        if(P.ultTick<1){P.ultTick=1;judgmentImpact(P)}
+        P.state='idle';P.t=0;P.ult=null}
+    }
+    else if(P.ult==='meteor'){
+      /* canalizacion 1 s (anillo telegrafo en el blanco) + caida 0.6 s + impacto */
+      const T=P.ultTarget;
+      if(P.ultT<1){
+        if(Math.random()<dt*22)G.parts.push({x:T.x+rnd(-34,34),y:T.y+rnd(-8,8),
+          vx:0,vy:-rnd(20,55),life:.4,max:.4,c:'#f80',s:2,g:0});
+      }else if(P.ultTick<1){P.ultTick=1;
+        G.fx.push({k:'meteor',x:T.x,y:T.y,t:.6,max:.6});
+        noise(.5,.13,'lowpass',1800,300);tone(400,120,.5,'sawtooth',.09)}
+      if(P.ultT>=1.6&&P.ultTick<2){P.ultTick=2;meteorImpact(P,T)}
+      if(P.ultT>=1.65){P.state='idle';P.t=0;P.ult=null;P.ultTarget=null}
     }
   }else if(st==='parry'){
     P.t+=dt;if(P.t>=.34){P.state='idle';P.t=0}
@@ -2682,6 +2745,12 @@ function drawPlayer(){const P=G.p;
     ctx.beginPath();ctx.arc(0,-26,48,a+Math.PI,a+Math.PI+1.5);ctx.stroke();
     ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=1.5;
     ctx.beginPath();ctx.ellipse(0,2,66,24,0,0,TAU);ctx.stroke();
+  }
+  /* v0.9.18: la canalizacion del juicio crece como un anillo dorado en el suelo */
+  if(P.state==='ult'&&P.ult==='judgment'){
+    const k=clamp(P.ultT/.8,0,1);
+    ctx.strokeStyle='rgba(255,225,150,'+(.4+.4*k)+')';ctx.lineWidth=2+2*k;
+    ctx.beginPath();ctx.ellipse(0,2,18+40*k,(18+40*k)*.45,0,0,TAU);ctx.stroke();
   }
   if(P.invuln>0&&P.state!=='dash'&&Math.floor(G.t*20)%2===0)ctx.globalAlpha=.45;
   /* v0.9.18: bajo el manto, la silueta se desvanece */
@@ -4871,6 +4940,8 @@ function drawParts(){
   }
   ctx.globalAlpha=1;ctx.textAlign='left';
 }
+/** Dibuja los efectos de pantalla (G.fx): rayo, enlace, nova, espinas, hielo, aura, mirada,
+    columna del juicio y roca del meteoro. */
 function drawFx(){
   for(const f of G.fx){
     const k=clamp(f.t/f.max,0,1),sx=f.x-G.camX;
@@ -4917,6 +4988,24 @@ function drawFx(){
       ctx.fillStyle='rgba(120,255,140,'+(.3*k)+')';
       ctx.beginPath();ctx.moveTo(sx,f.y);
       ctx.lineTo(sx+f.f*250,f.y-125);ctx.lineTo(sx+f.f*250,f.y+125);ctx.closePath();ctx.fill();
+    }else if(f.k==='judg'){
+      /* columna de luz del juicio: haz vertical que se desvanece + charco dorado */
+      const bg=ctx.createLinearGradient(sx,f.y-280,sx,f.y+10);
+      bg.addColorStop(0,'rgba(255,245,210,0)');bg.addColorStop(.55,'rgba(255,240,190,'+(.3*k)+')');
+      bg.addColorStop(1,'rgba(255,235,170,'+(.55*k)+')');
+      ctx.fillStyle=bg;ctx.fillRect(sx-34,f.y-280,68,290);
+      ctx.fillStyle='rgba(255,250,225,'+(.5*k)+')';
+      ctx.beginPath();ctx.ellipse(sx,f.y,28,13,0,0,TAU);ctx.fill();
+    }else if(f.k==='meteor'){
+      /* roca cayendo con estela de fuego: prog 0 (cielo) -> 1 (suelo) */
+      const prog=1-clamp(f.t/f.max,0,1),ry=f.y-430*(1-prog);
+      const tg=ctx.createLinearGradient(sx,ry-70,sx,ry);
+      tg.addColorStop(0,'rgba(255,120,30,0)');tg.addColorStop(1,'rgba(255,160,50,.7)');
+      ctx.strokeStyle=tg;ctx.lineWidth=7;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(sx,ry-70);ctx.lineTo(sx,ry);ctx.stroke();
+      ctx.fillStyle='#4a2c1e';ctx.beginPath();ctx.arc(sx,ry,11,0,TAU);ctx.fill();
+      ctx.fillStyle='rgba(255,120,30,.85)';ctx.beginPath();ctx.arc(sx,ry,7,0,TAU);ctx.fill();
+      ctx.fillStyle='#fc0';ctx.beginPath();ctx.arc(sx-2,ry-2,3,0,TAU);ctx.fill();
     }
   }
 }
@@ -5315,6 +5404,15 @@ function drawSanct(){const s=G.sanct;if(!s)return;
     ctx.beginPath();ctx.arc(sx+Math.cos(ang)*s.r*.78,sy+Math.sin(ang)*s.r*.39,2.2,0,TAU);ctx.fill()}
   ctx.restore();
 }
+/** v0.9.18: telegrafia del meteoro — anillo rojo-naranja en el blanco que se intensifica
+    con la canalizacion y la caida; la roca en si la dibuja el fx 'meteor'. */
+function drawMeteor(){const P=G.p;if(!P||P.ult!=='meteor'||!P.ultTarget)return;
+  const T=P.ultTarget,sx=T.x-G.camX,sy=T.y,k=clamp(P.ultT/1.6,0,1),pul=.9+.1*Math.sin(G.t*10);
+  ctx.fillStyle='rgba(255,120,40,'+(.07+.13*k)+')';
+  ctx.beginPath();ctx.ellipse(sx,sy,150,75,0,0,TAU);ctx.fill();
+  ctx.strokeStyle='rgba(255,90,30,'+(.3+.55*k)+')';ctx.lineWidth=2+2.5*k;
+  ctx.beginPath();ctx.ellipse(sx,sy,150*pul,75*pul,0,0,TAU);ctx.stroke();
+}
 /** Dibuja un frame completo: fondo, suelo, decorados, santuario, entidades, nubes,
     proyectiles, efectos, partículas, clima, viñeta, HUD y pantallas. */
 function draw(){
@@ -5326,6 +5424,7 @@ function draw(){
   drawGround();
   drawDecos(false);
   drawSanct();
+  drawMeteor();
   drawEntities();
   drawClouds();
   drawProj();

@@ -902,6 +902,66 @@ console.log('== v0.9.18 clerigo: santuario + espeed ==');
   ok(G.p.hp>50,'el santuario cura dentro (regen rapida)');
 }
 
+console.log('== v0.9.18 paladin: juicio divino ==');
+{
+  G.clsIdx=1;resetGame();
+  ok(G.p.cls.id==='paladin','clsIdx 1 es el paladin');
+  castUlt(G.p);
+  ok(G.p.state==='ult'&&G.p.ult==='judgment','el paladin canaliza el juicio');
+  const sk=addEnemy('skeleton',G.p.x+60,G.p.y);sk.hp=999;sk.maxhp=999;
+  const hp0=sk.hp;
+  for(let i=0;i<55;i++)updatePlayer(.016);
+  ok(Math.abs((hp0-sk.hp)-72)<.5,'el juicio hace x3 el fuerte (24x3=72) a los de r200');
+  ok(sk.state==='stagger'&&sk.t>1.4,'el juicio atontona 1.5 s a los no-muertos dociles');
+}
+{
+  G.clsIdx=1;resetGame();
+  castUlt(G.p);
+  const dk=addEnemy('deathknight',G.p.x+60,G.p.y);dk.hp=999;dk.maxhp=999;
+  const hp0=dk.hp;
+  for(let i=0;i<55;i++)updatePlayer(.016);
+  ok(dk.hp<hp0,'el DK recibe el dano del juicio (abDamage ignora su guardia)');
+  ok(dk.state!=='stagger','el juicio no atontona al DK (no es no-muerto docil)');
+}
+{
+  G.clsIdx=1;resetGame();
+  G.p.hp=50;
+  castUlt(G.p);
+  G.clouds.push({x:G.p.x+30,y:G.p.y,r:40,type:'poison',life:2,max:2,t:0,warn:0,track:0,dmg:6,tick:0});
+  G.clouds.push({x:G.p.x+30,y:G.p.y,r:40,type:'fire',life:2,max:2,t:0,warn:0,track:0,dmg:6,tick:0});
+  for(let i=0;i<55;i++)updatePlayer(.016);
+  ok(G.p.hp===60,'el juicio cura +10');
+  ok(G.clouds.length===0,'el juicio purifica veneno y apaga fuego');
+}
+console.log('== v0.9.18 mago: meteoro ==');
+{
+  G.clsIdx=3;resetGame();
+  ok(G.p.cls.id==='mage','clsIdx 3 es el mago');
+  const e=addEnemy('orc',G.p.x+150,G.p.y);e.frozen=2;e.hp=999;e.maxhp=999;
+  const hp0=e.hp;
+  castUlt(G.p);
+  for(let i=0;i<110;i++)updatePlayer(.016);
+  ok(e.frozen===0,'el meteoro derrite el hielo (fractura termica)');
+  ok(Math.abs((hp0-e.hp)-78*2.25)<1,'congelado + meteoro = apertura x1.5 x termica x1.5 (78x2.25)');
+}
+{
+  /* esporador muerto por el meteoro: calcinado, sin nube */
+  G.clsIdx=3;resetGame();
+  const s=addEnemy('spore',G.p.x+150,G.p.y);s.hp=10;s.maxhp=10;
+  castUlt(G.p);
+  for(let i=0;i<110;i++)updatePlayer(.016);
+  ok(G.clouds.length===0,'el esporador muerto por el meteoro calcina (sin nube)');
+}
+{
+  /* el meteoro detona las nubes de veneno de su radio */
+  G.clsIdx=3;resetGame();
+  const t=addEnemy('orc',G.p.x+150,G.p.y);t.hp=999;t.maxhp=999;
+  G.clouds.push({x:G.p.x+150,y:G.p.y,r:40,type:'poison',life:2,max:2,t:0,warn:0,track:0,dmg:6,tick:0});
+  castUlt(G.p);
+  for(let i=0;i<110;i++)updatePlayer(.016);
+  ok(G.clouds.length===0,'el meteoro detona las nubes de veneno del radio');
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;
