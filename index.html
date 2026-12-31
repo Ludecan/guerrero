@@ -95,7 +95,7 @@ function shade(hex,k){
 const keys={},pressed={};
 const KEYMAP={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
 KeyZ:'atkL',KeyJ:'atkL',KeyX:'atkH',KeyK:'atkH',Space:'jump',KeyC:'dash',ShiftLeft:'dash',ShiftRight:'dash',KeyL:'dash',
-KeyV:'parry',Enter:'start',KeyR:'restart',KeyM:'mute',KeyP:'pause',Escape:'pause',
+KeyV:'parry',Enter:'start',KeyR:'restart',KeyM:'mute',KeyP:'pause',Escape:'pause',KeyB:'ult',
 Digit1:'k1',Digit2:'k2',Digit3:'k3',Digit4:'k4',Digit5:'k5',Digit6:'k6',Digit7:'k7'};
 addEventListener('keydown',e=>{const k=KEYMAP[e.code];if(k){if(!e.repeat)pressed[k]=true;keys[k]=true;initAudio();e.preventDefault()}});
 addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)keys[k]=false});
@@ -230,7 +230,7 @@ const DECOS=[];
 const G={state:'title',t:0,camX:0,shake:0,hitstop:0,slowmo:0,kills:0,parries:0,playT:0,endT:0,
   zone:-1,zonePend:null,camLock:null,hurtFlash:0,comboHits:0,comboT:0,banner:null,tut:9,bossStarted:false,boss:null,
   enemies:[],proj:[],clouds:[],pickups:[],parts:[],texts:[],eid:0,p:null,
-  gems:[],fx:[],xp:0,lvl:1,pending:0,cards:null,cardRects:null,pauseBtn:null,cardSel:0,lvLock:0,lvShow:0,miniB:null,orbA:0,clsIdx:0,
+  gems:[],fx:[],sanct:null,rain:null,xp:0,lvl:1,pending:0,cards:null,cardRects:null,pauseBtn:null,cardSel:0,lvLock:0,lvShow:0,miniB:null,orbA:0,clsIdx:0,
   abT:{ray:2,nova:3,ice:3,arrow:2,aura:0},
   weather:{type:'clear',t:0,dur:0},wparts:[],wFly:0,castleT:0,flashT:0};
 /* v0.9.10: arbitra el juice por frame — de todos los golpes de cámara y hitstops que un
@@ -259,6 +259,13 @@ const HEAVY_CD=4;
 /* ventana activa de parry (v0.9.7: ×2 sobre los 0.17 s originales); los visuales la
    normalizan a esta constante — hardcodear .17 provoco el crash del anillo */
 const PARRY_WIN=.34;
+/* v0.9.18: ultimates por clase (tecla B) — uno por identidad, cd fijo (mas fuerte = mas
+    lento), disponibles desde el arranque. Los efectos de control respetan la
+    hiperalmadura: jefe y dragon quedan fuera del control, el dano si les entra. */
+const ULTS={knight:{name:'TORBELLINO',cd:35},paladin:{name:'JUICIO DIVINO',cd:45},
+  thief:{name:'MANTO DE SOMBRAS',cd:20},mage:{name:'METEORO',cd:50},
+  cleric:{name:'SANTUARIO',cd:40},druid:{name:'TIRÓN DE LA TIERRA',cd:30},
+  ranger:{name:'LLUVIA DE FLECHAS',cd:40}};
 /* multiplicador de daño enemigo (v0.9.8): todo lo que hurtPlayer recibe es daño de
    origen enemigo (melee, proyectiles, DoT, nubes, jefe) y se duplica */
 const ENEMY_DMG=2;
@@ -316,6 +323,7 @@ function newPlayer(){const c=CLASSES[G.clsIdx]||CLASSES[0];
   dashCd:0,dashVx:0,dashVy:0,parryCd:0,parryT:0,riposte:0,invuln:0,poison:0,poisonTick:0,
   burn:0,burnTick:0,rootT:0,markT:0,deadT:0,
   petT:0,healAcc:0,heavyCd:0,
+  ultCd:0,veil:0,ult:null,ultT:0,ultTick:0,ultTarget:null,
   st:{spd:c.spd,dmg:1,aspd:1,regen:c.regen||0,magnet:70,pw:1,pc:1,lv:{speed:0,dmg:0,aspd:0,vigor:0,regen:0,magnet:0,parry:0}},
   ab:{ray:0,nova:0,ice:0,orbit:0,aura:0,arrow:0}}}
 function startAttack(name){const P=G.p;const def=P.defs[name];
@@ -327,6 +335,37 @@ function startDash(){const P=G.p;
   P.state='dash';P.t=0;P.dashVx=-P.facing*680;P.dashVy=0;P.dashCd=.85;
   if(P.z===0){P.vz=220;P.z=.01} /* hop: el arco cae por la gravedad común (z>0) */
   P.invuln=Math.max(P.invuln,.26);S.dash();dust(P.x,P.y,5)}
+/** v0.9.18: lanza el ultimate de la clase (tecla B). Gatea por cooldown, gasta el cd y
+    despacha por identidad; el estado 'ult' lo avanza updatePlayer (no se mueve ni ataca). */
+function castUlt(P){const u=ULTS[P.cls.id];
+  if(!u||P.ultCd>0||P.state!=='idle'&&P.state!=='run')return;
+  P.ultCd=u.cd;P.ult=null;P.ultT=0;P.ultTick=0;P.ultTarget=null;
+  addText(P.x,P.y-64,'¡'+u.name+'!','#ffd76a');
+  if(P.cls.id==='knight'){P.state='ult';P.ult='whirl';
+    noise(.2,.14,'bandpass',300,1400);tone(180,90,.18,'sawtooth',.12)}
+}
+/** Tick del torbellino (guerrero): el anillo completo por el dano repartido en 3 pasos
+    (x1.3 del fuerte en total). El 1ro shatterea congelados/petrificados (x2 en ese tick,
+    la carapaza se quiebra antes del dano, como el fuerte); el 3ro aturde a los golpeados. */
+function whirlTick(P,n){
+  const R=130,dmg=P.defs.heavy.dmg*P.st.dmg*(1.3/3);
+  noise(.11,.13,'bandpass',400+n*250,1900);tone(1500-n*250,700,.08,'triangle',.08);
+  dust(P.x,P.y,5);addShake(2);
+  for(const e of G.enemies){
+    if(e.gone||e.state==='die')continue;
+    if(Math.hypot(e.x-P.x,e.y-P.y)>R+e.r)continue;
+    let dm=dmg;
+    if(n===1&&(e.frozen>0||e.petT>0)){
+      dm*=2;e.frozen=0;e.petT=0;
+      if(e.type==='deathknight'&&e.state==='guard')e.state='stalk';
+      burst(e.x,e.y-(e.z||0)-e.r*.6,14,'#bdf',230);
+      noise(.16,.16,'highpass',1600,3400);tone(420,120,.12,'square',.13);
+    }
+    damageEnemy(e,dm,sgn(e.x-P.x||1)*220,{shake:2});
+    if(n===3&&e.state!=='die'&&e.type!=='boss'&&e.type!=='dragon'){
+      e.state='stagger';e.t=1.1;noise(.12,.13,'lowpass',420,120)}
+  }
+}
 /** Aplica daño enemigo al jugador con i-frames, knockback, estados y muerte.
     Con o.noKill el golpe nunca baja de 1 HP (veneno). */
 function hurtPlayer(dmg,srcX,o={}){const P=G.p;
@@ -504,6 +543,7 @@ function updatePlayer(dt){const P=G.p;
         dy=P.rootT>0?0:(keys.down?1:0)-(keys.up?1:0);
   const st=P.state;
   if(st==='idle'||st==='run'){
+    if(pressed.ult&&P.ultCd<=0){castUlt(P);return}
     P.vx=dx*250*P.st.spd;P.vy=dy*175*P.st.spd;
     if(dx)P.facing=dx>0?1:-1;
     P.x+=P.vx*dt;P.y+=P.vy*dt;
@@ -524,6 +564,18 @@ function updatePlayer(dt){const P=G.p;
     P.t+=dt;P.x+=P.dashVx*dt;P.y+=P.dashVy*dt;
     if(Math.random()<.6)G.parts.push({x:P.x-sgn(P.dashVx)*10,y:P.y-10+rnd(-14,14),vx:-P.dashVx*.1,vy:rnd(-20,20),life:.25,max:.25,c:'#9ab',s:2,g:0});
     if(P.t>=.16){P.state='idle';P.t=0}
+  }else if(st==='ult'){
+    /* v0.9.18: estado bloqueado del ultimate — lo avanza la logica de cada clase.
+       Un golpe que meta 'hurt' interrumpe la mayoria de las canalizaciones (el cd ya
+       gastado es el castigo); el torbellino se cubre con i-frames propios. */
+    P.ultT+=dt;
+    if(P.ult==='whirl'){
+      P.invuln=Math.max(P.invuln,.1);
+      if(Math.random()<dt*18)dust(P.x+rnd(-46,46),P.y,1);
+      const tickT=[.15,.45,.75];
+      if(P.ultTick<3&&P.ultT>=tickT[P.ultTick])whirlTick(P,++P.ultTick);
+      if(P.ultT>=1){P.state='idle';P.t=0;P.ult=null}
+    }
   }else if(st==='parry'){
     P.t+=dt;if(P.t>=.34){P.state='idle';P.t=0}
   }else if(st==='attack'){
@@ -2121,7 +2173,7 @@ function resetGame(){
   G.hurtFlash=0;G.comboHits=0;G.comboT=0;G.banner=null;G.zonePend=null;G.tut=9;
   G.bossStarted=false;G.boss=null;G.winT=0;
   G.enemies=[];G.proj=[];G.clouds=[];G.pickups=[];G.parts=[];G.texts=[];G.eid=0;
-  G.gems=[];G.fx=[];G.xp=0;G.lvl=1;G.pending=0;G.cards=null;G.cardRects=null;G.cardSel=0;G.lvLock=0;G.lvShow=0;G.miniB=null;G.orbA=0;
+  G.gems=[];G.fx=[];G.sanct=null;G.rain=null;G.xp=0;G.lvl=1;G.pending=0;G.cards=null;G.cardRects=null;G.cardSel=0;G.lvLock=0;G.lvShow=0;G.miniB=null;G.orbA=0;
   G.abT={ray:2,nova:3,ice:3,arrow:2,aura:0};
   G.weather={type:'clear',t:0,dur:0};G.wparts=[];G.wFly=0;G.castleT=0;G.flashT=0;
   G.p=newPlayer();
@@ -2534,10 +2586,21 @@ function drawEntities(){
     }
   }
 }
+/** Dibuja al jugador: capa, armadura por clase, arma y el aro del torbellino (estado 'ult'). */
 function drawPlayer(){const P=G.p;
   const sx=P.x-G.camX,sy=P.y-P.z;
   shadow(sx,P.y,15,P.z);
   ctx.save();ctx.translate(sx,sy);
+  /* v0.9.18: el torbellino gira un aro de acero — el golpe barre el anillo completo */
+  if(P.state==='ult'&&P.ult==='whirl'){
+    const a=P.ultT*22;
+    ctx.strokeStyle='rgba(225,232,242,.9)';ctx.lineWidth=3;ctx.lineCap='round';
+    ctx.beginPath();ctx.arc(0,-26,48,a,a+2.1);ctx.stroke();
+    ctx.strokeStyle='rgba(150,170,195,.45)';ctx.lineWidth=7;
+    ctx.beginPath();ctx.arc(0,-26,48,a+Math.PI,a+Math.PI+1.5);ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.ellipse(0,2,66,24,0,0,TAU);ctx.stroke();
+  }
   if(P.invuln>0&&P.state!=='dash'&&Math.floor(G.t*20)%2===0)ctx.globalAlpha=.45;
   ctx.scale(P.facing,1);
   if(P.state==='dead'){ctx.rotate(-Math.PI/2*Math.min(1,P.deadT*3));ctx.globalAlpha*=clamp(1.4-P.deadT*.5,0,1)}
@@ -4835,20 +4898,34 @@ function drawHUD(){const P=G.p;if(!P)return;
     }
     ctx.restore();
   }
+  /* v0.9.18: ultimate (tecla B) — anillo dorado con la B dentro; segundos mientras carga */
+  {
+    const u=ULTS[P.cls.id],ready=P.ultCd<=0;
+    ctx.save();ctx.translate(178,58);
+    ctx.strokeStyle=ready?'rgba(255,215,106,.95)':'rgba(255,215,106,.3)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,8,0,TAU);ctx.stroke();
+    if(!ready){ctx.strokeStyle='rgba(255,215,106,.85)';
+      ctx.beginPath();ctx.arc(0,0,8,-Math.PI/2,-Math.PI/2+TAU*(1-P.ultCd/u.cd));ctx.stroke()}
+    ctx.font='bold '+(ready?9:8)+'px monospace';ctx.textAlign='center';
+    ctx.fillStyle=ready?'rgba(255,235,170,'+(.6+.4*Math.sin(G.t*6))+')':'rgba(255,255,255,.75)';
+    ctx.fillText(ready?'B':Math.ceil(P.ultCd),0,3);
+    ctx.textAlign='left';
+    ctx.restore();
+  }
   if(P.poison>0){
     ctx.fillStyle='rgba(110,220,90,'+(.7+.3*Math.sin(G.t*8))+')';
     ctx.font='bold 11px monospace';
-    ctx.fillText('VENENO '+P.poison.toFixed(1)+'s',152,62);
+    ctx.fillText('VENENO '+P.poison.toFixed(1)+'s',206,62);
   }
   if(P.burn>0){
     ctx.fillStyle='rgba(255,150,40,'+(.7+.3*Math.sin(G.t*9))+')';
     ctx.font='bold 11px monospace';
-    ctx.fillText('QUEMADURA '+P.burn.toFixed(1)+'s',152,76);
+    ctx.fillText('QUEMADURA '+P.burn.toFixed(1)+'s',206,76);
   }
   if(P.markT>0){
     ctx.fillStyle='rgba(255,90,90,'+(.7+.3*Math.sin(G.t*10))+')';
     ctx.font='bold 11px monospace';
-    ctx.fillText('MARCADO '+P.markT.toFixed(1)+'s · daño +30%',152,90);
+    ctx.fillText('MARCADO '+P.markT.toFixed(1)+'s · daño +30%',206,90);
   }
   if(P.riposte>0){
     ctx.fillStyle='rgba(255,215,106,'+(.6+.4*Math.sin(G.t*14))+')';

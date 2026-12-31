@@ -751,6 +751,50 @@ console.log('== v0.9.17 elementales: vegetales · esporador calcinado · fractur
   ok(t.size>1&&t.c==='#ffd76a','golpe en apertura: número dorado agrandado');
 }
 
+console.log('== v0.9.18 framework + torbellino ==');
+{
+  ok(KEYMAP.KeyB==='ult','la tecla B esta mapeada a ult');
+}
+{
+  G.clsIdx=0;resetGame();
+  ok(G.p.ultCd===0,'resetGame deja el ultimate listo');
+  castUlt(G.p);
+  ok(G.p.ultCd===35,'el torbellino arranca con cd de 35 s');
+  ok(G.p.state==='ult'&&G.p.ult==='whirl','el guerrero entra en estado ult (whirl)');
+  castUlt(G.p);
+  ok(G.p.ultCd===35&&G.p.ult==='whirl','con cd activo no se relanza');
+}
+{
+  /* los 3 ticks suman ~1.3x del fuerte (26 x 1.3 = 33.8) y el ultimo aturde */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  const hp0=e.hp;
+  for(let i=0;i<75;i++)updatePlayer(.016);
+  ok(Math.abs((hp0-e.hp)-33.8)<.5,'los 3 ticks del torbellino suman ~1.3x el fuerte (hp='+e.hp.toFixed(1)+')');
+  ok(e.state==='stagger'&&e.t>1,'el ultimo tick aturde a los golpeados');
+  ok(G.p.state==='idle','al terminar el giro el jugador vuelve a idle');
+}
+{
+  /* shatter en el primer tick contra congelado: x2 en ese tick y quiebra la congelacion */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);
+  const e=addEnemy('orc',G.p.x+40,G.p.y);e.frozen=2;
+  const hp0=e.hp;
+  for(let i=0;i<10;i++)updatePlayer(.016);
+  ok(e.frozen===0,'el primer tick rompe el hielo (shatter)');
+  ok(Math.abs((hp0-e.hp)-22.5)<.5,'el tick que shatterea hace x2 (hp='+e.hp.toFixed(1)+')');
+}
+{
+  /* i-frames durante el giro: el dano directo no pasa */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);
+  updatePlayer(.016);
+  const hp0=G.p.hp;
+  hurtPlayer(20,G.p.x+50);
+  ok(G.p.hp===hp0,'los i-frames del torbellino negan el dano directo');
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;
