@@ -142,6 +142,8 @@ const S={
   hit:()=>{tone(170,70,.09,'square',.18);noise(.05,.12,'lowpass',900,300)},
   heavy:()=>{tone(120,45,.16,'square',.26);noise(.1,.18,'lowpass',600,200)},
   parry:()=>{tone(1500,1500,.16,'triangle',.2);tone(2240,2240,.22,'triangle',.1);noise(.05,.08,'highpass',3000,6000)},
+  /* v0.9.18: crujido seco del crit por la espalda — distinto del hit y del parry */
+  crit:()=>{noise(.05,.15,'highpass',2800,5500);tone(1100,650,.05,'square',.09)},
   hurt:()=>tone(280,90,.18,'sawtooth',.2),
   die:()=>{noise(.22,.16,'lowpass',1200,200);tone(300,60,.28,'square',.13)},
   shoot:()=>noise(.18,.12,'lowpass',2200,400),
@@ -326,7 +328,10 @@ function newPlayer(){const c=CLASSES[G.clsIdx]||CLASSES[0];
   ultCd:0,veil:0,ult:null,ultT:0,ultTick:0,ultTarget:null,
   st:{spd:c.spd,dmg:1,aspd:1,regen:c.regen||0,magnet:70,pw:1,pc:1,lv:{speed:0,dmg:0,aspd:0,vigor:0,regen:0,magnet:0,parry:0}},
   ab:{ray:0,nova:0,ice:0,orbit:0,aura:0,arrow:0}}}
+/** Inicia un ataque del jugador (combo, fuerte o aire): resetea la maquina y rompe el manto. */
 function startAttack(name){const P=G.p;const def=P.defs[name];
+  /* v0.9.18: atacar rompe el manto — la sombra solo esconde al que no golpea */
+  if(P.veil>0){P.veil=0;burst(P.x,P.y-24,14,'#3a3a4a',160);noise(.12,.1,'highpass',1500,3000)}
   P.state='attack';P.t=0;P.atk=name;P.atkHits=new Set();P.nextAtk=null;P.atkFired=false;
   if(!def||def.melee!==0)S.swing()}
 /** v0.9.14: la esquiva es un salto hacia atrás sin girar al personaje, con i-frames.
@@ -343,6 +348,8 @@ function castUlt(P){const u=ULTS[P.cls.id];
   addText(P.x,P.y-64,'¡'+u.name+'!','#ffd76a');
   if(P.cls.id==='knight'){P.state='ult';P.ult='whirl';
     noise(.2,.14,'bandpass',300,1400);tone(180,90,.18,'sawtooth',.12)}
+  else if(P.cls.id==='thief'){P.veil=3.5;
+    burst(P.x,P.y-24,18,'#3a3a4a',120);noise(.3,.14,'lowpass',800,150);tone(140,60,.3,'sine',.12)}
 }
 /** Tick del torbellino (guerrero): el anillo completo por el dano repartido en 3 pasos
     (x1.3 del fuerte en total). El 1ro shatterea congelados/petrificados (x2 en ese tick,
@@ -400,6 +407,12 @@ function playerHits(def){const P=G.p;
       P.atkHits.add(e.id);
       let dmg=def.dmg*P.st.dmg;
       if(P.riposte>0)dmg*=2;
+      /* v0.9.18: crit por la espalda (solo pirico, solo melee) — golpear a un enemigo cuyo
+         facing se aleja del jugador paga x2. El facing queda fijo durante windup/ataque y
+         mientras la IA esta suspendida (stagger/congelado/petrificado/enraizado): la jugada
+         es colarse detras de un enemigo comprometido — el manto da la ventana segura. */
+      const back=P.cls.id==='thief'&&Math.abs(P.x-e.x)>10&&e.facing!==sgn(P.x-e.x);
+      if(back)dmg*=2;
       /* v0.9.17 (R1): el +50 % de apertura se aplica en damageEnemy y cubre todos
          los estados abiertos (antes solo existía para el stagger) */
       /* v0.9.16: shatter — el fuerte quiebra a congelados/petrificados (daño ×2 y
@@ -417,7 +430,7 @@ function playerHits(def){const P=G.p;
       /* beat-em-up: el fuerte tras el combo (guerrero luz×2, resto luz×3) es un REMATE */
       const fin=P.atk==='heavy'&&G.comboHits>=(P.cls&&P.cls.id==='knight'?2:3)&&G.comboT>0;
       if(fin)dmg*=1.35;
-      damageEnemy(e,dmg,P.facing*def.kb*(fin?1.9:1),def);
+      damageEnemy(e,dmg,P.facing*def.kb*(fin?1.9:1),def,back?{back:1}:0);
       /* v0.9.13: hiperalmadura del dragón durante sus ataques comprometidos (aliento,
          cono y rasante): antes un a3 o un remate pisaban el estado y cancelaban el cono
          a mitad — "el cono no siempre se dibujaba" */
@@ -443,8 +456,10 @@ function isUndead(e){return e.type==='skeleton'||e.type==='ghost'||e.type==='wig
 function isPlant(e){return e.type==='dryad'||e.type==='spore'}
 /** ¿No-muerto dócil? El sagrado lo atontona; al DK —su élite— y a los jefes no les funciona. */
 function isWeakUndead(e){return e.type==='skeleton'||e.type==='ghost'||e.type==='wight'}
-/** Aplica daño del jugador a un enemigo: apertura universal, flash, knockback, combo, juice y muerte. */
-function damageEnemy(e,dmg,kb,def){
+/** Aplica daño del jugador a un enemigo: apertura universal, flash, knockback, combo, juice y muerte.
+    o.back (crit por la espalda del pirico): numero blanco agrandado + crujido seco; si ya hay
+    dorado (apertura/riposte) gana el dorado. */
+function damageEnemy(e,dmg,kb,def,o){o=o||{};
   /* v0.9.16: un DK congelado/petrificado no puede mantener su guardia */
   if(e.type==='deathknight'&&e.state==='guard'&&!(e.frozen>0)&&!(e.petT>0)){dkParry(e);return}
   /* R1 (v0.9.17): todo estado abierto paga +50 %; el cue es el número dorado y
@@ -457,9 +472,11 @@ function damageEnemy(e,dmg,kb,def){
   const col=e.type==='skeleton'?'#cfc6a8':e.type==='demon'?'#f80':'#8b9';
   burst(e.x,e.y-(e.z||0)-e.r*.6,6,col,140);
   if(open)burst(e.x,e.y-(e.z||0)-e.r*.6,4,'#ffd76a',150);
-  addText(e.x+rnd(-6,6),e.y-(e.z||0)-e.r-14,Math.round(dmg),(G.p.riposte>0||open)?'#ffd76a':'#fff',(G.p.riposte>0||open)?1.35:1);
+  const gold=G.p.riposte>0||open;
+  addText(e.x+rnd(-6,6),e.y-(e.z||0)-e.r-14,Math.round(dmg),gold?'#ffd76a':'#fff',gold||o.back?1.35:1);
   addHitstop(def&&def.heavy?.09:.05);addShake(def.shake);
   if(def&&def.heavy)S.heavy();else S.hit();
+  if(o.back)S.crit();
   if(e.hp<=0)killEnemy(e)}
 /** Muere un enemigo: drops, efectos por tipo (nube del esporador, estallido del golem) y victoria.
     Con src='fire', el esporador muerto por fuego se calcina y no suelta nube. */
@@ -525,6 +542,10 @@ function updatePlayer(dt){const P=G.p;
     if(P.burnTick<=0){P.burnTick=.5;hurtPlayer(1,null,{noKb:true,noIframe:true,silent:true});
       if(P.state!=='dead')burst(P.x+rnd(-8,8),P.y-20+rnd(-10,10),2,'#f90',60)}}
   P.rootT=Math.max(0,P.rootT-dt);P.markT=Math.max(0,P.markT-dt);
+  /* v0.9.18: manto de sombras — invisibilidad que suelta humo oscuro; se rompe al atacar */
+  if(P.veil>0){P.veil-=dt;
+    if(Math.random()<dt*14)G.parts.push({x:P.x+rnd(-10,10),y:P.y-14+rnd(-16,8),
+      vx:rnd(-8,8),vy:-rnd(10,30),life:.5,max:.5,c:'#2a2a3a',s:3,g:0})}
   if(P.st.regen>0&&P.hp>0&&P.hp<P.maxhp){P.healAcc+=P.st.regen*dt;
     if(P.healAcc>=1){const h=Math.floor(P.healAcc);P.healAcc-=h;
       P.hp=Math.min(P.maxhp,P.hp+h);burst(P.x,P.y-40,2,'#7d7',60)}}
@@ -1497,6 +1518,10 @@ function updateEnemies(dt){const P=G.p;
      terminar); el shatter lo resuelve el golpe fuerte en playerHits */
     if(e.frozen>0){e.frozen-=dt;continue}
     if(e.petT>0){e.petT-=dt;continue}
+    /* v0.9.18: el manto de sombras — el jugador es invisible: los enemigos pierden la
+       pista y deambulan. Jefe y dragon siguen cazando (hiperalmadura: no pierden el
+       hilo). Los proyectiles y hazards si pegan al velado: se esconde, no es invulnerable. */
+    if(P.veil>0&&e.type!=='boss'&&e.type!=='dragon'){e.x+=rnd(-1.2,1.2);continue}
     if(e.type==='spider'||e.type==='mother')updSpider(e,dt,P);
     else if(e.type==='demon')updDemon(e,dt,P);
     else if(e.type==='skeleton')updSkeleton(e,dt,P);
@@ -2602,6 +2627,8 @@ function drawPlayer(){const P=G.p;
     ctx.beginPath();ctx.ellipse(0,2,66,24,0,0,TAU);ctx.stroke();
   }
   if(P.invuln>0&&P.state!=='dash'&&Math.floor(G.t*20)%2===0)ctx.globalAlpha=.45;
+  /* v0.9.18: bajo el manto, la silueta se desvanece */
+  if(P.veil>0)ctx.globalAlpha*=.4;
   ctx.scale(P.facing,1);
   if(P.state==='dead'){ctx.rotate(-Math.PI/2*Math.min(1,P.deadT*3));ctx.globalAlpha*=clamp(1.4-P.deadT*.5,0,1)}
   const C=P.cls;

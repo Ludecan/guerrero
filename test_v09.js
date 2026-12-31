@@ -795,6 +795,75 @@ console.log('== v0.9.18 framework + torbellino ==');
   ok(G.p.hp===hp0,'los i-frames del torbellino negan el dano directo');
 }
 
+console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
+{
+  G.clsIdx=2;resetGame();
+  ok(G.p.cls.id==='thief','clsIdx 2 es el pirico');
+  castUlt(G.p);
+  ok(G.p.veil===3.5&&G.p.ultCd===20,'el manto da 3.5 s de invisibilidad con cd de 20 s');
+  ok(G.p.state==='idle','el manto no bloquea el estado (se puede actuar)');
+}
+{
+  /* el manto se rompe al atacar, pero el dash no (reposicionarse es la jugada) */
+  G.clsIdx=2;resetGame();
+  castUlt(G.p);
+  startDash();
+  ok(G.p.veil===3.5,'el dash no rompe el manto');
+  G.p.state='idle';
+  startAttack('a1');
+  ok(G.p.veil===0,'el ataque rompe el manto');
+}
+{
+  /* velado: los enemigos lo ignoran — el orco no se acerca ni ataca */
+  G.clsIdx=2;resetGame();
+  castUlt(G.p);
+  const e=addEnemy('orc',G.p.x+60,G.p.y);
+  const x0=e.x;
+  e.atkCd=0;
+  for(let i=0;i<30;i++)updateEnemies(.016);
+  ok(e.x>x0-20,'el orco velado no cierra distancia (IA suspendida, solo deambula)');
+  ok(e.state==='walk','el orco velado no ataca (seguia en walk)');
+}
+{
+  /* espalda: enemigo mirando para el lado opuesto recibe x2, numero blanco agrandado */
+  G.clsIdx=2;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=1; /* el jugador esta a la izquierda del orco: el orco le da la espalda */
+  e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-16)<.01,'golpear la espalda del pirico hace x2 (hp='+e.hp.toFixed(1)+')');
+  const t=G.texts[G.texts.length-1];
+  ok(t.size>1&&t.c==='#fff','el crit sale como numero blanco agrandado');
+}
+{
+  /* enemigo mirando al jugador: dano normal, sin crit */
+  G.clsIdx=2;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=-1;e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-8)<.01,'de frente no hay crit (dano normal)');
+}
+{
+  /* el crit es del pirico: el guerrero a la espalda no crita */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=1;e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-8)<.01,'el guerrero no tiene crit por la espalda');
+}
+{
+  /* espalda + apertura apilan (capas propias): x2 x x1.5 = x3 */
+  G.clsIdx=2;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=1;e.state='stagger';e.t=1;e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-24)<.01,'espalda (x2) + apertura (x1.5) = x3');
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;
