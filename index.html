@@ -2827,27 +2827,6 @@ function drawPlayer(){const P=G.p;
   const sx=P.x-G.camX,sy=P.y-P.z;
   shadow(sx,P.y,15,P.z);
   ctx.save();ctx.translate(sx,sy);
-  /* v0.9.18: el torbellino es un barrido horizontal — el guerrero gira sobre sus pies
-     (eje vertical, mas abajo) con la espada extendida; los arcos achatados son la
-     estela del barrido y la hoja barre el suelo en una elipse con perspectiva */
-  if(P.state==='ult'&&P.ult==='whirl'){
-    const spin=P.ultT*16; /* ~2.5 giros por segundo */
-    ctx.strokeStyle='rgba(225,232,242,.85)';ctx.lineWidth=3.5;ctx.lineCap='round';
-    ctx.beginPath();ctx.ellipse(0,-22,54,16,0,spin-2.2,spin-.15);ctx.stroke();
-    ctx.strokeStyle='rgba(150,170,195,.4)';ctx.lineWidth=8;
-    ctx.beginPath();ctx.ellipse(0,-22,54,16,0,spin+Math.PI-1.3,spin+Math.PI-.15);ctx.stroke();
-    ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.ellipse(0,2,66,24,0,0,TAU);ctx.stroke();
-    /* espada extendida: pivote en el pecho, punta sobre la elipse achatada; el
-       cuerpo la tapa cuando pasa por detras */
-    const wtx=Math.cos(spin)*54,wty=-22+Math.sin(spin)*16;
-    const wg=ctx.createLinearGradient(0,-26,wtx,wty);
-    wg.addColorStop(0,'#8a94a4');wg.addColorStop(.55,'#dfe6f0');wg.addColorStop(1,'#ffffff');
-    ctx.strokeStyle=wg;ctx.lineWidth=4;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(0,-26);ctx.lineTo(wtx,wty);ctx.stroke();
-    ctx.fillStyle='rgba(255,255,255,.95)';
-    ctx.beginPath();ctx.arc(wtx,wty,2.4,0,TAU);ctx.fill();
-  }
   /* v0.9.18: la canalizacion del juicio crece como un anillo dorado en el suelo */
   if(P.state==='ult'&&P.ult==='judgment'){
     const k=clamp(P.ultT/.8,0,1);
@@ -2857,14 +2836,27 @@ function drawPlayer(){const P=G.p;
   if(P.invuln>0&&P.state!=='dash'&&Math.floor(G.t*20)%2===0)ctx.globalAlpha=.45;
   /* v0.9.18: bajo el manto, la silueta se desvanece */
   if(P.veil>0)ctx.globalAlpha*=.4;
-  /* v0.9.18: el torbellino gira el sprite sobre su eje vertical — scaleX = cos del
-     giro (el personaje se comprime y se espeja como un trompo sobre sus pies) */
-  const wspin=P.state==='ult'&&P.ult==='whirl'?P.ultT*16:0;
-  ctx.scale(P.facing*(Math.cos(wspin)||.001),1);
+  /* v0.9.20: el torbellino es un barrido horizontal con profundidad — la estela
+     (arcos achatados) queda detras del cuerpo y la espada extendida barre por detras
+     o por delante segun la fase del giro; sin elipse en el suelo (v0.9.20) */
+  const wspin=P.state==='ult'&&P.ult==='whirl'?P.ultT*16:0; /* ~2.5 giros por segundo */
+  if(wspin>0){
+    ctx.strokeStyle='rgba(225,232,242,.85)';ctx.lineWidth=3.5;ctx.lineCap='round';
+    ctx.beginPath();ctx.ellipse(0,-22,54,16,0,wspin-2.2,wspin-.15);ctx.stroke();
+    ctx.strokeStyle='rgba(150,170,195,.4)';ctx.lineWidth=8;
+    ctx.beginPath();ctx.ellipse(0,-22,54,16,0,wspin+Math.PI-1.3,wspin+Math.PI-.15);ctx.stroke();
+    if(Math.sin(wspin)<0)drawWhirlSword(wspin); /* la hoja barre el lado lejano */
+  }
+  /* el cuerpo gira sobre su eje vertical dentro de su propio save/restore: el
+     espejo (signo del cos) da la sensacion de giro, pero el ancho se acota a un
+     minimo para que el cuerpo nunca desaparezca (nada de linea plana de canto) */
+  ctx.save();
+  const wsc=Math.cos(wspin);
+  ctx.scale(P.facing*(wsc<0?-1:1)*Math.max(.42,Math.abs(wsc)),1);
   if(P.state==='dead'){ctx.rotate(-Math.PI/2*Math.min(1,P.deadT*3));ctx.globalAlpha*=clamp(1.4-P.deadT*.5,0,1)}
   const C=P.cls;
   /* capa: forro oscuro + capa exterior con degradado y pliegues */
-  const flut=Math.sin(P.anim*10)*3+(P.state==='run'?4:0);
+  const flut=Math.sin(P.anim*10)*3+(P.state==='run'?4:0)+(wspin>0?6:0);
   ctx.fillStyle=shade(C.cloak,-.4);
   ctx.beginPath();ctx.moveTo(-2,-34);
   ctx.quadraticCurveTo(-15-flut,-19,-11-flut,-2);
@@ -2907,12 +2899,14 @@ function drawPlayer(){const P=G.p;
     ctx.moveTo(3+step*.6+2.6,-1.2);ctx.ellipse(3+step*.6,-1.2,2.6,1.5,0,0,TAU);ctx.stroke();
   }
   /* torso + cabeza + brazo */
-  const lean=P.state==='hurt'?-.22:0;
+  const lean=P.state==='hurt'?-.22:(wspin>0?Math.sin(wspin*2)*.1:0);
   ctx.save();ctx.translate(0,-16);ctx.rotate(lean);ctx.translate(0,16);
   drawClassTorso(C);
   drawClassHead(C);
   drawWeapon(P);
   ctx.restore();
+  ctx.restore(); /* fin del giro del cuerpo (scaleX) */
+  if(wspin>0&&Math.sin(wspin)>=0)drawWhirlSword(wspin); /* la hoja barre el lado cercano */
   if(P.riposte>0){
     ctx.strokeStyle='rgba(255,215,106,'+(.4+.3*Math.sin(G.t*12))+')';
     ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-24,26,0,TAU);ctx.stroke();
@@ -2933,6 +2927,18 @@ function drawPlayer(){const P=G.p;
     ctx.moveTo(3,-34);ctx.lineTo(5,-24);ctx.stroke();
   }
   ctx.restore();
+}
+/** v0.9.20: la espada extendida del torbellino — pivote en el pecho, punta sobre una
+    elipse achatada (perspectiva del suelo); se llama dos veces por frame (detrás y
+    delante del cuerpo) segun la fase del giro, para que la hoja pase por las dos. */
+function drawWhirlSword(spin){
+  const wtx=Math.cos(spin)*54,wty=-22+Math.sin(spin)*16;
+  const wg=ctx.createLinearGradient(0,-26,wtx,wty);
+  wg.addColorStop(0,'#8a94a4');wg.addColorStop(.55,'#dfe6f0');wg.addColorStop(1,'#ffffff');
+  ctx.strokeStyle=wg;ctx.lineWidth=4;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(0,-26);ctx.lineTo(wtx,wty);ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.95)';
+  ctx.beginPath();ctx.arc(wtx,wty,2.4,0,TAU);ctx.fill();
 }
 function drawClassTorso(C){
   /* torso con degradado de luz arriba-izquierda y contorno suave */

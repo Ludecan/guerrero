@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.23 (build v0.9.19)
+> Game Design Document · versión 1.24 (build v0.9.20)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -189,7 +189,7 @@ mientras el cd se recupera (v0.9.19: `ultCd` por fin decaía).
 
 | Clase | Ultimate | Cd | Efecto |
 |---|---|---|---|
-| **Guerrero** | **Torbellino** | 35 s | Giro de 1 s que golpea todo a ~130 px: ×1.3 del fuerte repartido en 3 ticks, el último aturde a los golpeados, cuenta como fuerte para shatter (×2 contra congelado/petrificado en el primer tick), i-frames durante todo el giro y knockback hacia afuera. **Visual (v0.9.19):** barrido horizontal — el sprite gira sobre sus pies (eje vertical, `scaleX` = coseno del giro) con la espada extendida que barre el suelo en una elipse con perspectiva; la estela son arcos achatados |
+| **Guerrero** | **Torbellino** | 35 s | Giro de 1 s que golpea todo a ~130 px: ×1.3 del fuerte repartido en 3 ticks, el último aturde a los golpeados, cuenta como fuerte para shatter (×2 contra congelado/petrificado en el primer tick), i-frames durante todo el giro y knockback hacia afuera. **Visual (v0.9.20):** barrido horizontal con profundidad — la estela (arcos achatados) queda detrás y la espada extendida barre **por detrás y por delante del cuerpo** segun la fase del giro (oclusión real); el sprite gira sobre su eje vertical con el ancho acotado a un minimo (nunca linea plana de canto), la capa ondea y el torso se balancea |
 | **Paladín** | **Juicio divino** | 45 s | Canalización 0.8 s (anillo dorado creciente = telegrafía), nova sagrada r~200 por ×3 del fuerte, atontona 1.5 s a los no-muertos dóciles, purifica nubes de veneno y apaga nubes de fuego del radio, cura +10 |
 | **Pícaro** | **Manto de sombras** | 20 s | 3.5 s invisible: los enemigos lo ignoran (dejan de perseguir/atacar y deambulan); proyectiles y hazards siguen pegando; **se rompe al aterrizar el primer golpe** (v0.9.19: no al atacar — así el crit por la espalda alcanza a pagar antes de que la IA despierte); el Necromante y el dragón siguen cazando |
 | **Mago** | **Meteoro** | 50 s | Canalización 1.0 s sobre el blanco de `aimTarget` (anillo en el suelo), roca que cae **en diagonal 45°** (~1.5× el diámetro del sol: r30 contra r20 — v0.9.19) en 0.6 s con estela de fuego y explota r~150 por ×3 del fuerte **de fuego**: ×1.5 a no-muertos/vegetales, fractura térmica (derrite el hielo), detona nubes de veneno y calcina esporadores |
@@ -885,3 +885,10 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   golpe que cancelara la canalización dejaba el círculo colgado para siempre). Suite
   headless verde: 80 aserciones (9 nuevas — cd que tickea y se relanza, dirección de las
   grietas, humos de dibujo de los visuales reescritos — y el bloque del manto reescrito).
+- **v0.9.20** — **Torbellino con profundidad** (ajuste de playtest): fuera la elipse del
+  suelo (se leía como un círculo pintado); la espada extendida ahora barre **por detrás y
+  por delante del cuerpo** segun la fase del giro (pasada atras/delantera en `drawPlayer` +
+  helper nuevo `drawWhirlSword`), de modo que la hoja da la vuelta real al guerrero; el giro
+  del sprite sobre su eje vertical acota el ancho a un minimo (42 %) para que el cuerpo
+  nunca sea una linea plana de canto; la capa ondea mas y el torso se balancea con el giro.
+  Sin cambios de jugabilidad. Suite verde (80 aserciones).
