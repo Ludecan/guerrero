@@ -962,6 +962,116 @@ console.log('== v0.9.18 mago: meteoro ==');
   ok(G.clouds.length===0,'el meteoro detona las nubes de veneno del radio');
 }
 
+console.log('== v0.9.18 druida:uron de la tierra ==');
+{
+  G.clsIdx=5;resetGame();
+  ok(G.p.cls.id==='druid','clsIdx 5 es la druida');
+  castUlt(G.p);
+  ok(G.p.state==='ult'&&G.p.ult==='earthpull','la druida canaliza el uron de la tierra');
+  const e=addEnemy('orc',G.p.x+120,G.p.y);
+  const x0=e.x;
+  for(let i=0;i<35;i++)updatePlayer(.016);   /* hasta el impacto (0.5 s) */
+  for(let i=0;i<10;i++)updateEnemies(.016);  /* el deslizamiento de atraccion */
+  ok(e.x<x0-30,'los enemigos son atraidos hacia la druida');
+  ok(e.bindT>0,'los enemigos quedan enraizados (bindT)');
+  ok(e.slow>0,'los enemigos quedan ralentizados');
+}
+{
+  /* el root suspende la IA y entra en las aperturas universales */
+  G.clsIdx=5;resetGame();
+  const e=addEnemy('orc',G.p.x+100,G.p.y);
+  e.bindT=1.2;
+  ok(isOpenState(e),'enraizado entra en las aperturas (+50%)');
+  const x0=e.x;
+  for(let i=0;i<20;i++)updateEnemies(.016);
+  ok(Math.abs(e.x-x0)<5,'el enraizado no se mueve (IA suspendida)');
+}
+{
+  /* el uron hace 12 base y NO se auto-bonifica con su propio root */
+  G.clsIdx=5;resetGame();
+  const e=addEnemy('orc',G.p.x+100,G.p.y);e.hp=999;e.maxhp=999;
+  const hp0=e.hp;
+  castUlt(G.p);
+  for(let i=0;i<40;i++)updatePlayer(.016);
+  ok(Math.abs((hp0-e.hp)-12)<.5,'el uron hace 12 de dano base (sin auto-bonificacion)');
+}
+{
+  /* hiperalmadura: jefe y dragon no son atraidos ni enraizados, pero el dano si entra */
+  G.clsIdx=5;resetGame();
+  const b=addEnemy('boss',G.p.x+120,G.p.y);b.hp=9999;b.maxhp=9999;
+  castUlt(G.p);
+  for(let i=0;i<40;i++)updatePlayer(.016);
+  ok(!b.bindT,'el jefe no es enraizado (hiperalmadura)');
+  ok(b.hp<9999,'el jefe si recibe el dano del uron');
+}
+{
+  /* el DK enraizado no puede mantener su guardia: el dano entra completo */
+  G.clsIdx=0;resetGame();
+  const dk=addEnemy('deathknight',G.p.x+40,G.p.y);dk.hp=999;dk.maxhp=999;
+  dk.state='guard';dk.bindT=1.2;
+  const hp0=dk.hp;
+  damageEnemy(dk,10,0,{shake:0});
+  ok(Math.abs((hp0-dk.hp)-15)<.01,'el DK enraizado no pareea (dano entra + apertura x1.5 = 15)');
+}
+console.log('== v0.9.18 explorador: lluvia de flechas ==');
+{
+  G.clsIdx=6;resetGame();
+  ok(G.p.cls.id==='ranger','clsIdx 6 es el explorador');
+  const e=addEnemy('orc',G.p.x+150,G.p.y);e.hp=9999;e.maxhp=9999;
+  castUlt(G.p);
+  for(let i=0;i<100;i++)updatePlayer(.016);
+  ok(e.markT>0,'los enemigos alcanzados por la lluvia quedan marcados');
+  ok(e.hp<9999,'las flechas hacen dano');
+}
+{
+  /* la marca amplifica x1.3 tanto en melee como en habilidades */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);e.hp=999;e.maxhp=999;e.markT=3;
+  const hp0=e.hp;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((hp0-e.hp)-8*1.3)<.01,'enemigo marcado recibe x1.3 en melee (8x1.3)');
+}
+{
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+100,G.p.y);e.hp=999;e.maxhp=999;e.markT=3;
+  const hp0=e.hp;
+  abDamage(e,10,0);
+  ok(Math.abs((hp0-e.hp)-13)<.01,'enemigo marcado recibe x1.3 en habilidades (10x1.3)');
+}
+{
+  /* la marca expira sola */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);e.markT=.05;
+  updateEnemies(.1);
+  ok(e.markT===0,'la marca expira');
+}
+{
+  /* hiperalmadura: al jefe la lluvia le dana pero no lo marca */
+  G.clsIdx=6;resetGame();
+  const b=addEnemy('boss',G.p.x+150,G.p.y);b.hp=9999;b.maxhp=9999;
+  castUlt(G.p);
+  for(let i=0;i<100;i++)updatePlayer(.016);
+  ok(!b.markT,'el jefe no queda marcado (hiperalmadura)');
+  ok(b.hp<9999,'el jefe si recibe el dano de la lluvia');
+}
+{
+  /* humo de dibujo: los visuales nuevos (grietas, raices, sello, flechas, telegrafia)
+     se dibujan sin excepciones — una rara en draw() corrompe el canvas (ver AGENTS.md) */
+  G.clsIdx=5;resetGame();
+  addEnemy('orc',G.p.x+120,G.p.y);
+  castUlt(G.p);
+  for(let i=0;i<35;i++){updatePlayer(.016);updateEnemies(.016)}
+  try{draw();ok(true,'tirón: grietas, raices y polvo dibujan sin errores')}
+  catch(err){ok(false,'tirón draw lanzó: '+err.message)}
+  G.clsIdx=6;resetGame();
+  const m=addEnemy('orc',G.p.x+150,G.p.y);m.markT=3;
+  castUlt(G.p);
+  for(let i=0;i<20;i++){updatePlayer(.016);updateEnemies(.016)}
+  try{draw();ok(true,'lluvia: flechas, telegrafia y sello violeta dibujan sin errores')}
+  catch(err){ok(false,'lluvia draw lanzó: '+err.message)}
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;

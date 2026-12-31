@@ -357,6 +357,11 @@ function castUlt(P){const u=ULTS[P.cls.id];
     noise(.1,.1,'bandpass',1200,2600)}
   else if(P.cls.id==='cleric'){P.state='ult';P.ult='sanctuary';
     tone(659,659,.3,'sine',.08);tone(988,988,.4,'sine',.06)}
+  else if(P.cls.id==='druid'){P.state='ult';P.ult='earthpull';
+    noise(.4,.1,'lowpass',240,80);tone(60,44,.4,'sawtooth',.1)}
+  else if(P.cls.id==='ranger'){P.state='ult';P.ult='arrowrain';
+    const tg=aimTarget(P);P.ultTarget=tg?{x:tg.x,y:tg.y}:{x:P.x+P.facing*200,y:P.y};
+    noise(.12,.1,'bandpass',1600,3200)}
 }
 /** Tick del torbellino (guerrero): el anillo completo por el dano repartido en 3 pasos
     (x1.3 del fuerte en total). El 1ro shatterea congelados/petrificados (x2 en ese tick,
@@ -417,6 +422,44 @@ function meteorImpact(P,T){
     if(Math.hypot(e.x-T.x,e.y-T.y)<R+e.r)abDamage(e,dmg,sgn(e.x-T.x||1)*240,1);
   }
   detonatePoison(T.x,T.y,R);
+}
+/** Impacto del Tirón de la tierra (druida): la tierra agarra — atrae a todos en r220
+    hasta ~55 px, enraíza 1.2 s (estado abierto, +50 %) y aplica slow 2 s. Hace 12 de
+    daño base (sin auto-bonificarse con su propio root). Jefe y dragón son hiperalmados:
+    ni los atrae ni los enraíza; el daño sí les entra. */
+function earthpullImpact(P){
+  const R=220;
+  G.fx.push({k:'cracks',x:P.x,y:P.y,r:R,t:.6,max:.6});
+  G.fx.push({k:'thorn',x:P.x,y:P.y-10,r:R,t:.4,max:.4});
+  burst(P.x,P.y-6,26,'#7a5a3a',260);burst(P.x,P.y-6,12,'#5a8a3a',200);
+  dust(P.x,P.y,14);
+  addShake(10);addHitstop(.06);
+  tone(60,28,.5,'sawtooth',.18);noise(.45,.16,'lowpass',300,60);
+  for(const e of G.enemies){
+    if(e.gone||e.state==='die')continue;
+    if(Math.hypot(e.x-P.x,e.y-P.y)>R+e.r)continue;
+    abDamage(e,12*P.st.dmg,0);
+    if(e.gone||e.state==='die'||e.type==='boss'||e.type==='dragon')continue;
+    e.bindT=1.2;e.slow=2.0;
+    const dx=e.x-P.x,dy=e.y-P.y,d=Math.hypot(dx,dy)||1;
+    if(d>55)e.pull={x:P.x+dx/d*55,y:P.y+dy/d*55,t:.25,spd:Math.max(300,(d-55)/.25)};
+    for(let i=0;i<4;i++)G.parts.push({x:e.x+rnd(-10,10),y:e.y+rnd(-4,4),
+      vx:rnd(-30,30),vy:-rnd(40,110),life:.5,max:.5,c:i%2?'#5a8a3a':'#7a5a3a',s:2.5,g:300});
+  }
+}
+/** Impacto de una flecha de la lluvia (explorador): estela vertical violeta-blanca, polvo
+    y silbido. Los enemigos a 34+e.r del punto reciben 9.5 base y quedan marcados 3 s
+    (+30 % recibido); al jefe y dragón la hiperalmadura les niega la marca. */
+function arrowImpact(P,x,y){
+  G.fx.push({k:'arrow',x:x,y:y,t:.22,max:.22});
+  dust(x,y,3);
+  noise(.09,.08,'highpass',1800,3600);tone(900,300,.08,'triangle',.05);
+  for(const e of G.enemies){
+    if(e.gone||e.state==='die')continue;
+    if(Math.hypot(e.x-x,e.y-y)>34+e.r)continue;
+    abDamage(e,9.5*P.st.dmg,0);
+    if(!e.gone&&e.state!=='die'&&e.type!=='boss'&&e.type!=='dragon')e.markT=3.0;
+  }
 }
 /** Aplica daño enemigo al jugador con i-frames, knockback, estados y muerte.
     Con o.noKill el golpe nunca baja de 1 HP (veneno). */
@@ -489,9 +532,10 @@ function playerHits(def){const P=G.p;
   }
 }
 /* ---------- reglas del mundo (v0.9.17) ---------- */
-/** ¿El enemigo está en un estado abierto? La apertura universal paga +50 % de daño recibido. */
+/** ¿El enemigo está en un estado abierto (congelado, petrificado, enraizado o una postura
+    vulnerable)? La apertura universal paga +50 % de daño recibido. */
 function isOpenState(e){
-  if(e.frozen>0||e.petT>0)return true;
+  if(e.frozen>0||e.petT>0||e.bindT>0)return true;
   return e.state==='stagger'||e.state==='tired'||e.state==='exposed'||
     e.state==='brittle'||e.state==='retreat'||e.state==='yank';
 }
@@ -504,16 +548,19 @@ function isWeakUndead(e){return e.type==='skeleton'||e.type==='ghost'||e.type===
 /** v0.9.18: velocidad actual de un enemigo — base × slow (×0.5) × lentitud sagrada (×0.8).
     Centraliza el calculo para que el santuario del clerigo pueda ralentizar sin tocar cada IA. */
 function espeed(e){return EDEF[e.type].speed*(e.slow>0?.5:1)*(e.sanctT>0?.8:1)}
-/** Aplica daño del jugador a un enemigo: apertura universal, flash, knockback, combo, juice y muerte.
-    o.back (crit por la espalda del pirico): numero blanco agrandado + crujido seco; si ya hay
-    dorado (apertura/riposte) gana el dorado. */
+/** Aplica daño del jugador a un enemigo: apertura universal, marca de la lluvia (+30 %),
+    flash, knockback, combo, juice y muerte. o.back (crit por la espalda del pirico): numero
+    blanco agrandado + crujido seco; si ya hay dorado (apertura/riposte) gana el dorado. */
 function damageEnemy(e,dmg,kb,def,o){o=o||{};
-  /* v0.9.16: un DK congelado/petrificado no puede mantener su guardia */
-  if(e.type==='deathknight'&&e.state==='guard'&&!(e.frozen>0)&&!(e.petT>0)){dkParry(e);return}
+  /* v0.9.16: un DK congelado/petrificado/enraizado no puede mantener su guardia */
+  if(e.type==='deathknight'&&e.state==='guard'&&!(e.frozen>0)&&!(e.petT>0)&&!(e.bindT>0)){dkParry(e);return}
   /* R1 (v0.9.17): todo estado abierto paga +50 %; el cue es el número dorado y
      los destellos (sin texto, por diseño) */
   const open=isOpenState(e);
   if(open)dmg*=1.5;
+  /* v0.9.18: la marca de la lluvia (explorador) es una capa propia ×1.3, simétrica a
+     la marca del farol sobre el jugador en hurtPlayer; no es estado abierto */
+  if(e.markT>0)dmg*=1.3;
   e.hp-=dmg;e.flash=.12;e.kx+=kb*(1-(EDEF[e.type].kbRes||0));
   e.hitT=.16;e.hitDir=sgn(kb)||1;
   G.comboHits++;G.comboT=2.2;
@@ -671,6 +718,26 @@ function updatePlayer(dt){const P=G.p;
         noise(.5,.13,'lowpass',1800,300);tone(400,120,.5,'sawtooth',.09)}
       if(P.ultT>=1.6&&P.ultTick<2){P.ultTick=2;meteorImpact(P,T)}
       if(P.ultT>=1.65){P.state='idle';P.t=0;P.ult=null;P.ultTarget=null}
+    }
+    else if(P.ult==='earthpull'){
+      /* canalizacion 0.5 s: la tierra cruje (rumbo, polvo y tierra que salta); al
+         cierre el Tirón atrae, enraíza y daña a todo lo de r220 */
+      if(Math.random()<dt*14)dust(P.x+rnd(-42,42),P.y,1);
+      if(Math.random()<dt*7)G.parts.push({x:P.x+rnd(-30,30),y:P.y+rnd(-6,2),
+        vx:rnd(-22,22),vy:-rnd(30,85),life:.5,max:.5,c:'#7a5a3a',s:2.5,g:280});
+      if(P.ultT>=.5){
+        if(P.ultTick<1){P.ultTick=1;earthpullImpact(P)}
+        P.state='idle';P.t=0;P.ult=null}
+    }
+    else if(P.ult==='arrowrain'){
+      /* salva de 1.5 s con telegrafia violeta: 14 impactos en ~1.2 s. El primero cae
+         clavado en el blanco (premia la punteria); el resto se reparten en el radio. */
+      const T=P.ultTarget;
+      if(P.ultTick<14&&P.ultT>=.1+P.ultTick*.0857){
+        const first=P.ultTick===0;
+        arrowImpact(P,first?T.x:T.x+rnd(-130,130),first?T.y:T.y+rnd(-65,65));
+        P.ultTick++}
+      if(P.ultT>=1.5){P.state='idle';P.t=0;P.ult=null;P.ultTarget=null}
     }
   }else if(st==='parry'){
     P.t+=dt;if(P.t>=.34){P.state='idle';P.t=0}
@@ -1559,6 +1626,7 @@ function updateEnemies(dt){const P=G.p;
     e.hitT=Math.max(0,(e.hitT||0)-dt);
     e.slow=Math.max(0,(e.slow||0)-dt);
     e.sanctT=Math.max(0,(e.sanctT||0)-dt);
+    e.markT=Math.max(0,(e.markT||0)-dt);
     e.x+=e.kx*dt;
     e.kx*=Math.max(0,1-8*dt);
     if(e.state==='die'){e.t+=dt;
@@ -1599,6 +1667,16 @@ function updateEnemies(dt){const P=G.p;
      terminar); el shatter lo resuelve el golpe fuerte en playerHits */
     if(e.frozen>0){e.frozen-=dt;continue}
     if(e.petT>0){e.petT-=dt;continue}
+    /* v0.9.18: enraizado (tirón de la druida) — la IA queda suspendida como con
+       congelado/petrificado y entra en las aperturas; el deslizamiento de atracción
+       se resuelve aquí mismo (el pull lo siembra earthpullImpact) */
+    if(e.bindT>0){
+      if(e.pull){
+        const pdx=e.pull.x-e.x,pdy=e.pull.y-e.y,pd=Math.hypot(pdx,pdy);
+        if(pd>2){const stp=Math.min(pd,e.pull.spd*dt);e.x+=pdx/pd*stp;e.y+=pdy/pd*stp;
+          if(Math.random()<.5)dust(e.x,e.y,1)}
+        e.pull.t-=dt;if(e.pull.t<=0)e.pull=null}
+      e.bindT-=dt;continue}
     /* v0.9.18: el manto de sombras — el jugador es invisible: los enemigos pierden la
        pista y deambulan. Jefe y dragon siguen cazando (hiperalmadura: no pierden el
        hilo). Los proyectiles y hazards si pegan al velado: se esconde, no es invulnerable. */
@@ -1996,11 +2074,14 @@ function updateGems(dt){const P=G.p;
   G.gems.length=n;
 }
 /* ---------- habilidades automáticas ---------- */
-/** Daño de habilidades: apertura universal (+50 %) y capa elemental (×1.5, se toma el mayor). */
+/** Daño de habilidades: apertura universal (+50 %), marca de la lluvia (+30 %) y capa
+    elemental (×1.5, se toma el mayor). */
 function abDamage(e,dmg,kbx,fire){
   /* R1 (v0.9.17): la apertura es su propia capa (+50 %) */
   const open=isOpenState(e);
   if(open)dmg*=1.5;
+  /* v0.9.18: la marca de la lluvia (explorador) — capa propia ×1.3, simétrica a damageEnemy */
+  if(e.markT>0)dmg*=1.3;
   /* R2 (v0.9.17): los bonos elementales NO apilan — se toma el mayor (todos ×1.5):
      fuego × no-muertos/vegetal, y fractura térmica × congelado/petrificado */
   let elem=1;
@@ -3389,6 +3470,25 @@ function drawEnemy(e){
     ctx.strokeStyle='rgba(80,80,80,.8)';ctx.lineWidth=1.2;
     ctx.beginPath();ctx.moveTo(-e.r*.5,-e.r*1.3);ctx.lineTo(0,-e.r*.7);ctx.lineTo(-e.r*.35,-e.r*.25);
     ctx.moveTo(e.r*.45,-e.r*1.15);ctx.lineTo(e.r*.1,-e.r*.6);ctx.stroke();
+  }else if(e.bindT>0){
+    /* raíces que abrazan los pies + hojitas (enraizado del tirón de la tierra) */
+    ctx.strokeStyle='rgba(110,80,50,.9)';ctx.lineWidth=2.5;ctx.lineCap='round';
+    for(let i=0;i<4;i++){const a=i*TAU/4+.5,rr=e.r+3;
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*rr*.35,1);
+      ctx.quadraticCurveTo(Math.cos(a)*rr,-e.r*.4,Math.cos(a)*rr*.65,-e.r*.9);
+      ctx.stroke()}
+    ctx.fillStyle='rgba(110,190,80,.9)';
+    for(let i=0;i<3;i++){const a=i*TAU/3+1.1;
+      ctx.beginPath();ctx.ellipse(Math.cos(a)*(e.r+1),-e.r*.55+Math.sin(a)*3,3,1.6,a,0,TAU);ctx.fill()}
+  }
+  if(e.markT>0){
+    /* sello violeta pulsante de la marca (+30 % recibido) — distinguible de la marca
+       roja del farol, los números dorados y las cáscaras */
+    const pul=.7+.3*Math.sin(G.t*8);
+    ctx.strokeStyle='rgba(190,120,255,'+(.6*pul)+')';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,-e.r-13,6.5*pul,0,TAU);ctx.stroke();
+    ctx.fillStyle='rgba(215,160,255,'+(.8*pul)+')';
+    ctx.beginPath();ctx.arc(0,-e.r-13,2.2,0,TAU);ctx.fill();
   }
   if(e.flash>0){
     ctx.globalCompositeOperation='lighter';
@@ -4941,7 +5041,7 @@ function drawParts(){
   ctx.globalAlpha=1;ctx.textAlign='left';
 }
 /** Dibuja los efectos de pantalla (G.fx): rayo, enlace, nova, espinas, hielo, aura, mirada,
-    columna del juicio y roca del meteoro. */
+    columna del juicio, roca del meteoro, grietas del Tirón y flechas de la lluvia. */
 function drawFx(){
   for(const f of G.fx){
     const k=clamp(f.t/f.max,0,1),sx=f.x-G.camX;
@@ -5006,6 +5106,28 @@ function drawFx(){
       ctx.fillStyle='#4a2c1e';ctx.beginPath();ctx.arc(sx,ry,11,0,TAU);ctx.fill();
       ctx.fillStyle='rgba(255,120,30,.85)';ctx.beginPath();ctx.arc(sx,ry,7,0,TAU);ctx.fill();
       ctx.fillStyle='#fc0';ctx.beginPath();ctx.arc(sx-2,ry-2,3,0,TAU);ctx.fill();
+    }else if(f.k==='cracks'){
+      /* grietas pardas irregulares que corren desde el druida (tirón de la tierra):
+         se abren con la onda y se desvanecen */
+      const open=1-k;
+      ctx.strokeStyle='rgba(90,60,35,'+(.85*k)+')';ctx.lineWidth=2.5;ctx.lineCap='round';
+      for(let i=0;i<7;i++){
+        const a=i*TAU/7+.4,r=f.r*(.35+.65*open);
+        ctx.beginPath();ctx.moveTo(sx,f.y);
+        for(let j=1;j<=3;j++){
+          const jr=r*j/3,ja=a+Math.sin(i*3+j*2.7)*.5;
+          ctx.lineTo(sx+Math.cos(ja)*jr,f.y+Math.sin(ja)*jr*.5)}
+        ctx.stroke()}
+    }else if(f.k==='arrow'){
+      /* estela vertical violeta-blanca de la lluvia: la flecha cae del cielo al suelo */
+      const prog=1-clamp(f.t/f.max,0,1),ay=f.y-120*(1-prog);
+      const tg=ctx.createLinearGradient(sx,ay-46,sx,ay);
+      tg.addColorStop(0,'rgba(190,120,255,0)');tg.addColorStop(1,'rgba(225,175,255,.85)');
+      ctx.strokeStyle=tg;ctx.lineWidth=3;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(sx,ay-46);ctx.lineTo(sx,ay);ctx.stroke();
+      ctx.fillStyle='rgba(240,225,255,.95)';
+      ctx.beginPath();ctx.moveTo(sx,ay+5);ctx.lineTo(sx-3.2,ay-6);ctx.lineTo(sx+3.2,ay-6);
+      ctx.closePath();ctx.fill();
     }
   }
 }
@@ -5413,6 +5535,15 @@ function drawMeteor(){const P=G.p;if(!P||P.ult!=='meteor'||!P.ultTarget)return;
   ctx.strokeStyle='rgba(255,90,30,'+(.3+.55*k)+')';ctx.lineWidth=2+2.5*k;
   ctx.beginPath();ctx.ellipse(sx,sy,150*pul,75*pul,0,0,TAU);ctx.stroke();
 }
+/** v0.9.18: telegrafia de la lluvia de flechas — elipse violeta sutil en el blanco
+    durante toda la salva; las flechas en si las dibuja el fx 'arrow'. */
+function drawRain(){const P=G.p;if(!P||P.ult!=='arrowrain'||!P.ultTarget)return;
+  const T=P.ultTarget,sx=T.x-G.camX,sy=T.y,pul=.9+.1*Math.sin(G.t*12);
+  ctx.fillStyle='rgba(170,110,255,.06)';
+  ctx.beginPath();ctx.ellipse(sx,sy,130,65,0,0,TAU);ctx.fill();
+  ctx.strokeStyle='rgba(190,130,255,.4)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.ellipse(sx,sy,130*pul,65*pul,0,0,TAU);ctx.stroke();
+}
 /** Dibuja un frame completo: fondo, suelo, decorados, santuario, entidades, nubes,
     proyectiles, efectos, partículas, clima, viñeta, HUD y pantallas. */
 function draw(){
@@ -5425,6 +5556,7 @@ function draw(){
   drawDecos(false);
   drawSanct();
   drawMeteor();
+  drawRain();
   drawEntities();
   drawClouds();
   drawProj();
