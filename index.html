@@ -328,10 +328,9 @@ function newPlayer(){const c=CLASSES[G.clsIdx]||CLASSES[0];
   ultCd:0,veil:0,ult:null,ultT:0,ultTick:0,ultTarget:null,
   st:{spd:c.spd,dmg:1,aspd:1,regen:c.regen||0,magnet:70,pw:1,pc:1,lv:{speed:0,dmg:0,aspd:0,vigor:0,regen:0,magnet:0,parry:0}},
   ab:{ray:0,nova:0,ice:0,orbit:0,aura:0,arrow:0}}}
-/** Inicia un ataque del jugador (combo, fuerte o aire): resetea la maquina y rompe el manto. */
+/** Inicia un ataque del jugador (combo, fuerte o aire): resetea la maquina. El manto
+    de sombras NO se rompe aqui: cae con el primer golpe que aterriza (playerHits). */
 function startAttack(name){const P=G.p;const def=P.defs[name];
-  /* v0.9.18: atacar rompe el manto — la sombra solo esconde al que no golpea */
-  if(P.veil>0){P.veil=0;burst(P.x,P.y-24,14,'#3a3a4a',160);noise(.12,.1,'highpass',1500,3000)}
   P.state='attack';P.t=0;P.atk=name;P.atkHits=new Set();P.nextAtk=null;P.atkFired=false;
   if(!def||def.melee!==0)S.swing()}
 /** v0.9.14: la esquiva es un salto hacia atrás sin girar al personaje, con i-frames.
@@ -426,10 +425,12 @@ function meteorImpact(P,T){
 /** Impacto del Tirón de la tierra (druida): la tierra agarra — atrae a todos en r220
     hasta ~55 px, enraíza 1.2 s (estado abierto, +50 %) y aplica slow 2 s. Hace 12 de
     daño base (sin auto-bonificarse con su propio root). Jefe y dragón son hiperalmados:
-    ni los atrae ni los enraíza; el daño sí les entra. */
+    ni los atrae ni los enraíza; el daño sí les entra. Las grietas del fx corren desde
+    los pies hacia el facing (dir). */
 function earthpullImpact(P){
   const R=220;
-  G.fx.push({k:'cracks',x:P.x,y:P.y,r:R,t:.6,max:.6});
+  /* v0.9.18: las grietas brotan de los pies y corren hacia el facing (dir) */
+  G.fx.push({k:'cracks',x:P.x,y:P.y,dir:P.facing,r:R,t:.6,max:.6});
   G.fx.push({k:'thorn',x:P.x,y:P.y-10,r:R,t:.4,max:.4});
   burst(P.x,P.y-6,26,'#7a5a3a',260);burst(P.x,P.y-6,12,'#5a8a3a',200);
   dust(P.x,P.y,14);
@@ -519,6 +520,10 @@ function playerHits(def){const P=G.p;
       const fin=P.atk==='heavy'&&G.comboHits>=(P.cls&&P.cls.id==='knight'?2:3)&&G.comboT>0;
       if(fin)dmg*=1.35;
       damageEnemy(e,dmg,P.facing*def.kb*(fin?1.9:1),def,back?{back:1}:0);
+      /* v0.9.18: el manto cae con el primer golpe que aterriza (no al atacar): la
+         sombra esconde hasta que la espada alcanza — el crit por la espalda paga
+         antes de que la IA despierte y el enemigo gire */
+      if(P.veil>0){P.veil=0;burst(P.x,P.y-24,14,'#3a3a4a',160);noise(.12,.1,'highpass',1500,3000)}
       /* v0.9.13: hiperalmadura del dragón durante sus ataques comprometidos (aliento,
          cono y rasante): antes un a3 o un remate pisaban el estado y cancelaban el cono
          a mitad — "el cono no siempre se dibujaba" */
@@ -616,7 +621,7 @@ function dropChest(x,y){G.pickups.push({x,y,type:'chest',bob:rnd(TAU)})}
 /** Máquina de estados del jugador por frame: movimiento, ataques, parry, dash, DoT y regen. */
 function updatePlayer(dt){const P=G.p;
   P.dashCd=Math.max(0,P.dashCd-dt);P.parryCd=Math.max(0,P.parryCd-dt);
-  P.heavyCd=Math.max(0,P.heavyCd-dt);
+  P.heavyCd=Math.max(0,P.heavyCd-dt);P.ultCd=Math.max(0,P.ultCd-dt);
   P.parryT=Math.max(0,P.parryT-dt);P.riposte=Math.max(0,P.riposte-dt);
   P.invuln=Math.max(0,P.invuln-dt);
   if(P.state==='dead'){P.deadT+=dt;if(P.deadT>1.8&&G.state==='play'){G.state='over';G.endT=G.playT}return}
@@ -637,7 +642,8 @@ function updatePlayer(dt){const P=G.p;
     if(P.burnTick<=0){P.burnTick=.5;hurtPlayer(1,null,{noKb:true,noIframe:true,silent:true});
       if(P.state!=='dead')burst(P.x+rnd(-8,8),P.y-20+rnd(-10,10),2,'#f90',60)}}
   P.rootT=Math.max(0,P.rootT-dt);P.markT=Math.max(0,P.markT-dt);
-  /* v0.9.18: manto de sombras — invisibilidad que suelta humo oscuro; se rompe al atacar */
+  /* v0.9.18: manto de sombras — invisibilidad que suelta humo oscuro; se rompe al
+     aterrizar un golpe (no al atacar), para que el crit por la espalda alcance a pagar */
   if(P.veil>0){P.veil-=dt;
     if(Math.random()<dt*14)G.parts.push({x:P.x+rnd(-10,10),y:P.y-14+rnd(-16,8),
       vx:rnd(-8,8),vy:-rnd(10,30),life:.5,max:.5,c:'#2a2a3a',s:3,g:0})}
@@ -697,6 +703,9 @@ function updatePlayer(dt){const P=G.p;
       if(Math.random()<dt*14)G.parts.push({x:P.x+rnd(-26,26),y:P.y+rnd(-4,4),
         vx:0,vy:-rnd(24,56),life:.6,max:.6,c:'#ffe9a0',s:2,g:0});
       if(P.ultT>=1){G.sanct={x:P.x,y:P.y,r:170,t:6,max:6};P.state='idle';P.t=0;P.ult=null;
+        /* feedback del sello: chispas + nova dorada al grabarse en el suelo */
+        burst(P.x,P.y-10,20,'#ffe9a0',220);
+        G.fx.push({k:'nova',x:P.x,y:P.y,r:170,t:.5,max:.5,c:'255,220,130'});
         tone(523,523,.3,'sine',.1);tone(784,784,.4,'sine',.08)}
     }
     else if(P.ult==='judgment'){
@@ -2158,8 +2167,9 @@ function updateSanct(dt){const s=G.sanct;if(!s)return;
     if(e.gone||e.state==='die'||e.type==='boss'||e.type==='dragon')continue;
     if(Math.hypot(e.x-s.x,e.y-s.y)<s.r+e.r)e.sanctT=.4;
   }
-  if(Math.random()<dt*12)G.parts.push({x:s.x+rnd(-s.r*.8,s.r*.8),y:s.y+rnd(-10,10),
-    vx:rnd(-6,6),vy:-rnd(24,54),life:.8,max:.8,c:'#ffe9a0',s:2,g:0});
+  /* chispas doradas resplandecientes que ascienden del suelo sagrado */
+  if(Math.random()<dt*22)G.parts.push({x:s.x+rnd(-s.r*.85,s.r*.85),y:s.y+rnd(-12,12),
+    vx:rnd(-8,8),vy:-rnd(20,60),life:.9,max:.9,c:Math.random()<.5?'#ffe9a0':'#fff6d0',s:rnd(1.5,3),g:0});
 }
 /** Habilidades automáticas (rayo, nova, hielo, orbitantes, aura, flecha astral): cds, efectos y nubes (fuego detona veneno, hielo apaga fuego). */
 function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
@@ -2817,15 +2827,26 @@ function drawPlayer(){const P=G.p;
   const sx=P.x-G.camX,sy=P.y-P.z;
   shadow(sx,P.y,15,P.z);
   ctx.save();ctx.translate(sx,sy);
-  /* v0.9.18: el torbellino gira un aro de acero — el golpe barre el anillo completo */
+  /* v0.9.18: el torbellino es un barrido horizontal — el guerrero gira sobre sus pies
+     (eje vertical, mas abajo) con la espada extendida; los arcos achatados son la
+     estela del barrido y la hoja barre el suelo en una elipse con perspectiva */
   if(P.state==='ult'&&P.ult==='whirl'){
-    const a=P.ultT*22;
-    ctx.strokeStyle='rgba(225,232,242,.9)';ctx.lineWidth=3;ctx.lineCap='round';
-    ctx.beginPath();ctx.arc(0,-26,48,a,a+2.1);ctx.stroke();
-    ctx.strokeStyle='rgba(150,170,195,.45)';ctx.lineWidth=7;
-    ctx.beginPath();ctx.arc(0,-26,48,a+Math.PI,a+Math.PI+1.5);ctx.stroke();
-    ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=1.5;
+    const spin=P.ultT*16; /* ~2.5 giros por segundo */
+    ctx.strokeStyle='rgba(225,232,242,.85)';ctx.lineWidth=3.5;ctx.lineCap='round';
+    ctx.beginPath();ctx.ellipse(0,-22,54,16,0,spin-2.2,spin-.15);ctx.stroke();
+    ctx.strokeStyle='rgba(150,170,195,.4)';ctx.lineWidth=8;
+    ctx.beginPath();ctx.ellipse(0,-22,54,16,0,spin+Math.PI-1.3,spin+Math.PI-.15);ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1.5;
     ctx.beginPath();ctx.ellipse(0,2,66,24,0,0,TAU);ctx.stroke();
+    /* espada extendida: pivote en el pecho, punta sobre la elipse achatada; el
+       cuerpo la tapa cuando pasa por detras */
+    const wtx=Math.cos(spin)*54,wty=-22+Math.sin(spin)*16;
+    const wg=ctx.createLinearGradient(0,-26,wtx,wty);
+    wg.addColorStop(0,'#8a94a4');wg.addColorStop(.55,'#dfe6f0');wg.addColorStop(1,'#ffffff');
+    ctx.strokeStyle=wg;ctx.lineWidth=4;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(0,-26);ctx.lineTo(wtx,wty);ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.95)';
+    ctx.beginPath();ctx.arc(wtx,wty,2.4,0,TAU);ctx.fill();
   }
   /* v0.9.18: la canalizacion del juicio crece como un anillo dorado en el suelo */
   if(P.state==='ult'&&P.ult==='judgment'){
@@ -2836,7 +2857,10 @@ function drawPlayer(){const P=G.p;
   if(P.invuln>0&&P.state!=='dash'&&Math.floor(G.t*20)%2===0)ctx.globalAlpha=.45;
   /* v0.9.18: bajo el manto, la silueta se desvanece */
   if(P.veil>0)ctx.globalAlpha*=.4;
-  ctx.scale(P.facing,1);
+  /* v0.9.18: el torbellino gira el sprite sobre su eje vertical — scaleX = cos del
+     giro (el personaje se comprime y se espeja como un trompo sobre sus pies) */
+  const wspin=P.state==='ult'&&P.ult==='whirl'?P.ultT*16:0;
+  ctx.scale(P.facing*(Math.cos(wspin)||.001),1);
   if(P.state==='dead'){ctx.rotate(-Math.PI/2*Math.min(1,P.deadT*3));ctx.globalAlpha*=clamp(1.4-P.deadT*.5,0,1)}
   const C=P.cls;
   /* capa: forro oscuro + capa exterior con degradado y pliegues */
@@ -3124,8 +3148,12 @@ function drawClassHead(C){
       ctx.restore()}
   }
 }
-/** Dibuja el arma y el escudo del jugador según clase y estado del ataque (incl. visuales de parry). */
+/** Dibuja el arma y el escudo del jugador según clase y estado del ataque (incl. visuales de parry).
+    Se salta en el Torbellino: la espada barre el suelo por separado (lo dibuja drawPlayer). */
 function drawWeapon(P){
+  /* v0.9.18: en el torbellino la espada se dibuja aparte (barre el suelo en
+     horizontal); la arma normal quedaria fija dentro del sprite que gira */
+  if(P.state==='ult'&&P.ult==='whirl')return;
   const C=P.cls,w=C.weapon;
   const at=P.state==='attack'?(P.defs[P.atk]||ATTACKS[P.atk]):null;
   let ang=-.5;
@@ -5097,25 +5125,27 @@ function drawFx(){
       ctx.fillStyle='rgba(255,250,225,'+(.5*k)+')';
       ctx.beginPath();ctx.ellipse(sx,f.y,28,13,0,0,TAU);ctx.fill();
     }else if(f.k==='meteor'){
-      /* roca cayendo con estela de fuego: prog 0 (cielo) -> 1 (suelo) */
-      const prog=1-clamp(f.t/f.max,0,1),ry=f.y-430*(1-prog);
-      const tg=ctx.createLinearGradient(sx,ry-70,sx,ry);
-      tg.addColorStop(0,'rgba(255,120,30,0)');tg.addColorStop(1,'rgba(255,160,50,.7)');
-      ctx.strokeStyle=tg;ctx.lineWidth=7;ctx.lineCap='round';
-      ctx.beginPath();ctx.moveTo(sx,ry-70);ctx.lineTo(sx,ry);ctx.stroke();
-      ctx.fillStyle='#4a2c1e';ctx.beginPath();ctx.arc(sx,ry,11,0,TAU);ctx.fill();
-      ctx.fillStyle='rgba(255,120,30,.85)';ctx.beginPath();ctx.arc(sx,ry,7,0,TAU);ctx.fill();
-      ctx.fillStyle='#fc0';ctx.beginPath();ctx.arc(sx-2,ry-2,3,0,TAU);ctx.fill();
+      /* roca cayendo en diagonal (45°, desde arriba-izquierda) con estela de fuego:
+         prog 0 (cielo) -> 1 (suelo). ~1.5x el diametro del sol (r30 contra r20) */
+      const prog=1-clamp(f.t/f.max,0,1),mx=sx-430*(1-prog),my=f.y-430*(1-prog);
+      const tg=ctx.createLinearGradient(mx-64,my-64,mx,my);
+      tg.addColorStop(0,'rgba(255,120,30,0)');tg.addColorStop(1,'rgba(255,160,50,.75)');
+      ctx.strokeStyle=tg;ctx.lineWidth=11;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(mx-64,my-64);ctx.lineTo(mx,my);ctx.stroke();
+      ctx.fillStyle='#4a2c1e';ctx.beginPath();ctx.arc(mx,my,30,0,TAU);ctx.fill();
+      ctx.fillStyle='rgba(255,120,30,.85)';ctx.beginPath();ctx.arc(mx,my,19,0,TAU);ctx.fill();
+      ctx.fillStyle='#fc0';ctx.beginPath();ctx.arc(mx-7,my-8,8,0,TAU);ctx.fill();
     }else if(f.k==='cracks'){
-      /* grietas pardas irregulares que corren desde el druida (tirón de la tierra):
-         se abren con la onda y se desvanecen */
-      const open=1-k;
+      /* grietas pardas irregulares que brotan de los pies del druida y corren
+         hacia adelante (cono en la direccion del facing): se abren con la onda
+         y se desvanecen */
+      const open=1-k,base=f.dir>0?0:Math.PI;
       ctx.strokeStyle='rgba(90,60,35,'+(.85*k)+')';ctx.lineWidth=2.5;ctx.lineCap='round';
       for(let i=0;i<7;i++){
-        const a=i*TAU/7+.4,r=f.r*(.35+.65*open);
+        const a=base+(i-3)*.34+Math.sin(i*3+.4)*.14,r=f.r*(.35+.65*open);
         ctx.beginPath();ctx.moveTo(sx,f.y);
         for(let j=1;j<=3;j++){
-          const jr=r*j/3,ja=a+Math.sin(i*3+j*2.7)*.5;
+          const jr=r*j/3,ja=a+Math.sin(i*3+j*2.7)*.3;
           ctx.lineTo(sx+Math.cos(ja)*jr,f.y+Math.sin(ja)*jr*.5)}
         ctx.stroke()}
     }else if(f.k==='arrow'){
@@ -5508,41 +5538,57 @@ function drawCardIcon(icon,x,y){
 }
 /* ---------- dibujo: despacho principal ---------- */
 /** Despacho de dibujo por frame: capas del mundo, viñeta, HUD y overlay del estado actual. */
-/** v0.9.18: sello del santuario grabado en el suelo — anillo dorado-verdoso pulsante,
-    runas que rotan y bruma blanda; se dibuja bajo las entidades y se apaga al final. */
+/** v0.9.18: sello del santuario grabado en el suelo — circulo dorado pulsante con
+    chispas resplandecientes que orbitan y destellos en cruz; nada de verde (el
+    veneno ya vive en ese color). Se dibuja bajo las entidades y se apaga al final. */
 function drawSanct(){const s=G.sanct;if(!s)return;
   const sx=s.x-G.camX,sy=s.y,k=clamp(s.t/1.2,0,1);
   ctx.save();
+  /* suelo sagrado: degradado dorado calido */
   const mg=ctx.createRadialGradient(sx,sy,4,sx,sy,s.r);
-  mg.addColorStop(0,'rgba(180,255,190,'+(.10*k)+')');mg.addColorStop(1,'rgba(180,255,190,0)');
+  mg.addColorStop(0,'rgba(255,224,140,'+(.20*k)+')');
+  mg.addColorStop(.65,'rgba(255,205,100,'+(.10*k)+')');
+  mg.addColorStop(1,'rgba(255,195,80,0)');
   ctx.fillStyle=mg;ctx.beginPath();ctx.ellipse(sx,sy,s.r,s.r*.5,0,0,TAU);ctx.fill();
   const pul=.96+.03*Math.sin(G.t*3);
-  ctx.strokeStyle='rgba(255,225,140,'+(.55*k)+')';ctx.lineWidth=2.5;
+  ctx.strokeStyle='rgba(255,220,130,'+(.85*k)+')';ctx.lineWidth=3;
   ctx.beginPath();ctx.ellipse(sx,sy,s.r*pul,s.r*.5*pul,0,0,TAU);ctx.stroke();
-  ctx.strokeStyle='rgba(150,255,180,'+(.4*k)+')';ctx.lineWidth=1.5;
+  ctx.strokeStyle='rgba(255,240,190,'+(.5*k)+')';ctx.lineWidth=1.5;
   ctx.beginPath();ctx.ellipse(sx,sy,s.r*.62,s.r*.31,0,0,TAU);ctx.stroke();
-  ctx.fillStyle='rgba(255,235,170,'+(.5*k)+')';
-  for(let i=0;i<6;i++){const ang=G.t*.8+i*TAU/6;
-    ctx.beginPath();ctx.arc(sx+Math.cos(ang)*s.r*.78,sy+Math.sin(ang)*s.r*.39,2.2,0,TAU);ctx.fill()}
+  /* chispas: puntos dorados que orbitan el anillo y parpadean */
+  for(let i=0;i<8;i++){const ang=G.t*1.1+i*TAU/8,tw=.5+.5*Math.sin(G.t*7+i*2.4);
+    ctx.fillStyle='rgba(255,236,170,'+((.35+.6*tw)*k)+')';
+    ctx.beginPath();ctx.arc(sx+Math.cos(ang)*s.r*.8,sy+Math.sin(ang)*s.r*.4,1.5+1.5*tw,0,TAU);ctx.fill()}
+  /* destellos en cruz sobre el suelo */
+  for(let i=0;i<5;i++){
+    const tw2=Math.sin(G.t*5+i*1.9);if(tw2<.55)continue;
+    const cx2=sx+Math.cos(i*2.4+1.3)*s.r*(.25+.13*i),cy2=sy+Math.sin(i*1.7+.8)*s.r*.3,L2=3+3*tw2;
+    ctx.strokeStyle='rgba(255,246,200,'+(.8*tw2*k)+')';ctx.lineWidth=1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx2-L2,cy2);ctx.lineTo(cx2+L2,cy2);
+    ctx.moveTo(cx2,cy2-L2*.6);ctx.lineTo(cx2,cy2+L2*.6);ctx.stroke()}
   ctx.restore();
 }
 /** v0.9.18: telegrafia del meteoro — anillo rojo-naranja en el blanco que se intensifica
-    con la canalizacion y la caida; la roca en si la dibuja el fx 'meteor'. */
-function drawMeteor(){const P=G.p;if(!P||P.ult!=='meteor'||!P.ultTarget)return;
+    con la canalizacion y la caida; la roca en si la dibuja el fx 'meteor'. El guard exige
+    estado 'ult' (un golpe que interrumpa la canalizacion borra el anillo). */
+function drawMeteor(){const P=G.p;if(!P||P.state!=='ult'||P.ult!=='meteor'||!P.ultTarget)return;
   const T=P.ultTarget,sx=T.x-G.camX,sy=T.y,k=clamp(P.ultT/1.6,0,1),pul=.9+.1*Math.sin(G.t*10);
   ctx.fillStyle='rgba(255,120,40,'+(.07+.13*k)+')';
   ctx.beginPath();ctx.ellipse(sx,sy,150,75,0,0,TAU);ctx.fill();
   ctx.strokeStyle='rgba(255,90,30,'+(.3+.55*k)+')';ctx.lineWidth=2+2.5*k;
   ctx.beginPath();ctx.ellipse(sx,sy,150*pul,75*pul,0,0,TAU);ctx.stroke();
 }
-/** v0.9.18: telegrafia de la lluvia de flechas — elipse violeta sutil en el blanco
-    durante toda la salva; las flechas en si las dibuja el fx 'arrow'. */
-function drawRain(){const P=G.p;if(!P||P.ult!=='arrowrain'||!P.ultTarget)return;
+/** v0.9.18: telegrafia de la lluvia de flechas — elipse violeta en el blanco durante
+    la salva (20% mas grande de diametro); las flechas en si las dibuja el fx 'arrow'.
+    El guard exige estado 'ult': si un golpe interrumpe la salva o el jugador muere,
+    el sello desaparece (antes P.ult quedaba colgado y el circulo se quedaba para siempre). */
+function drawRain(){const P=G.p;if(!P||P.state!=='ult'||P.ult!=='arrowrain'||!P.ultTarget)return;
   const T=P.ultTarget,sx=T.x-G.camX,sy=T.y,pul=.9+.1*Math.sin(G.t*12);
   ctx.fillStyle='rgba(170,110,255,.06)';
-  ctx.beginPath();ctx.ellipse(sx,sy,130,65,0,0,TAU);ctx.fill();
+  ctx.beginPath();ctx.ellipse(sx,sy,156,78,0,0,TAU);ctx.fill();
   ctx.strokeStyle='rgba(190,130,255,.4)';ctx.lineWidth=2;
-  ctx.beginPath();ctx.ellipse(sx,sy,130*pul,65*pul,0,0,TAU);ctx.stroke();
+  ctx.beginPath();ctx.ellipse(sx,sy,156*pul,78*pul,0,0,TAU);ctx.stroke();
 }
 /** Dibuja un frame completo: fondo, suelo, decorados, santuario, entidades, nubes,
     proyectiles, efectos, partículas, clima, viñeta, HUD y pantallas. */

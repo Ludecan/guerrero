@@ -804,14 +804,32 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   ok(G.p.state==='idle','el manto no bloquea el estado (se puede actuar)');
 }
 {
-  /* el manto se rompe al atacar, pero el dash no (reposicionarse es la jugada) */
+  /* v0.9.19: el manto NO se rompe al atacar ni con el dash — cae con el primer
+     golpe que aterriza (asi el crit por la espalda alcanza a pagar) */
   G.clsIdx=2;resetGame();
   castUlt(G.p);
   startDash();
   ok(G.p.veil===3.5,'el dash no rompe el manto');
   G.p.state='idle';
   startAttack('a1');
-  ok(G.p.veil===0,'el ataque rompe el manto');
+  ok(G.p.veil===3.5,'atacar no rompe el manto (aun no ha golpeado nada)');
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(G.p.veil===0,'el primer golpe que aterriza si rompe el manto');
+}
+{
+  /* la jugada completa del pirico: velado, por la espalda — el crit x2 paga
+     y el manto cae justo al aterrizar (los enemigos giran despues del golpe) */
+  G.clsIdx=2;resetGame();
+  castUlt(G.p);
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=1; /* el jugador esta a la izquierda del orco: el orco le da la espalda */
+  e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-16)<.01,'velado + espalda: el crit x2 paga (hp='+e.hp.toFixed(1)+')');
+  ok(G.p.veil===0,'el manto cae al aterrizar el crit');
 }
 {
   /* velado: los enemigos lo ignoran — el orco no se acerca ni ataca */
@@ -1070,6 +1088,55 @@ console.log('== v0.9.18 explorador: lluvia de flechas ==');
   for(let i=0;i<20;i++){updatePlayer(.016);updateEnemies(.016)}
   try{draw();ok(true,'lluvia: flechas, telegrafia y sello violeta dibujan sin errores')}
   catch(err){ok(false,'lluvia draw lanzó: '+err.message)}
+}
+
+console.log('== v0.9.19 ajustes de playtest ==');
+{
+  /* bug del HUD: el cd del ultimate nunca tickea — el anillo se quedaba lleno */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);
+  ok(G.p.ultCd===35,'el torbellino arranca con cd 35');
+  for(let i=0;i<75;i++)updatePlayer(.016);   /* el giro dura 1 s */
+  ok(G.p.ultCd<35&&G.p.ultCd>33.5,'el cd del ultimate avanza tras el giro (ultCd='+G.p.ultCd.toFixed(1)+')');
+}
+{
+  /* el cd llega a 0 y el ultimate se puede relanzar */
+  G.clsIdx=2;resetGame();
+  castUlt(G.p);
+  for(let i=0;i<1300;i++)updatePlayer(.016);  /* 20.8 s > cd de 20 */
+  ok(G.p.ultCd===0,'el cd del manto llega a 0');
+  castUlt(G.p);
+  ok(G.p.veil>3,'con el cd a 0 el ultimate se puede relanzar');
+}
+{
+  /* las grietas del tirón salen hacia el facing de la druida (no centradas) */
+  G.clsIdx=5;resetGame();
+  G.p.facing=1;
+  earthpullImpact(G.p);
+  const c=G.fx.find(f=>f.k==='cracks');
+  ok(c&&c.dir===1,'las grietas llevan la direccion del facing');
+}
+{
+  /* humo de dibujo: los visuales reescritos (giro horizontal, meteoro diagonal,
+     sello dorado, telegrafias con guard de estado) dibujan sin excepciones */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);                       /* torbellino: giro + espada extendida */
+  updatePlayer(.016);
+  try{draw();ok(true,'torbellino horizontal dibuja sin errores')}
+  catch(err){ok(false,'torbellino draw lanzó: '+err.message)}
+  G.clsIdx=3;resetGame();
+  castUlt(G.p);
+  for(let i=0;i<70;i++)updatePlayer(.016);  /* canalizacion + caida del meteoro */
+  try{draw();ok(true,'meteoro diagonal dibuja sin errores')}
+  catch(err){ok(false,'meteoro draw lanzó: '+err.message)}
+  G.clsIdx=4;resetGame();
+  G.sanct={x:G.p.x,y:G.p.y,r:170,t:6,max:6};
+  try{draw();ok(true,'sello dorado del santuario dibuja sin errores')}
+  catch(err){ok(false,'santuario draw lanzó: '+err.message)}
+  /* telegrafia colgada: ult viejo con estado distinto de 'ult' no revienta al dibujar */
+  G.p.ult='arrowrain';G.p.ultTarget={x:G.p.x+100,y:G.p.y};G.p.state='idle';
+  try{draw();ok(true,'teleografia con estado colgado dibuja sin errores')}
+  catch(err){ok(false,'teleografia colgada draw lanzó: '+err.message)}
 }
 
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');

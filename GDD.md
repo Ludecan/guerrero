@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.22 (build v0.9.18)
+> Game Design Document · versión 1.23 (build v0.9.19)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -179,20 +179,23 @@ desbloqueo por nivel) y con **cooldown fijo por clase** (más fuerte = más lent
 cargas ni acumulación por matanzas). Escala con **Filo** (`st.dmg`) como todo lo demás.
 Lanzarlo bloquea al jugador en el estado `'ult'` (no se mueve ni ataca); **un golpe que
 meta `hurt` interrumpe la mayoría de las canalizaciones** (el cd ya gastado es el castigo)
-— única excepción el Torbellino del Guerrero, que se cubre con i-frames propios. Los
+— única excepción el Torbellino del Guerrero, que se cubre con i-frames propios. Al
+interrumpirse, las telegrafías (anillo del meteoro, elipse de la lluvia) se borran al
+instante (v0.9.19: antes el estado colgado dejaba el círculo pintado para siempre). Los
 efectos de control (stun/root/marca/slow) **respetan la hiperalmadura**: el Necromante y
 el dragón quedan excluidos (reciben el daño, no el control), como ya pasaba con congelado
-y aturdimiento. El HUD muestra un anillo de cooldown con la tecla **B**.
+y aturdimiento. El HUD muestra un anillo de cooldown con la tecla **B** que avanza
+mientras el cd se recupera (v0.9.19: `ultCd` por fin decaía).
 
 | Clase | Ultimate | Cd | Efecto |
 |---|---|---|---|
-| **Guerrero** | **Torbellino** | 35 s | Giro de 1 s que golpea todo a ~130 px: ×1.3 del fuerte repartido en 3 ticks, el último aturde a los golpeados, cuenta como fuerte para shatter (×2 contra congelado/petrificado en el primer tick), i-frames durante todo el giro y knockback hacia afuera |
+| **Guerrero** | **Torbellino** | 35 s | Giro de 1 s que golpea todo a ~130 px: ×1.3 del fuerte repartido en 3 ticks, el último aturde a los golpeados, cuenta como fuerte para shatter (×2 contra congelado/petrificado en el primer tick), i-frames durante todo el giro y knockback hacia afuera. **Visual (v0.9.19):** barrido horizontal — el sprite gira sobre sus pies (eje vertical, `scaleX` = coseno del giro) con la espada extendida que barre el suelo en una elipse con perspectiva; la estela son arcos achatados |
 | **Paladín** | **Juicio divino** | 45 s | Canalización 0.8 s (anillo dorado creciente = telegrafía), nova sagrada r~200 por ×3 del fuerte, atontona 1.5 s a los no-muertos dóciles, purifica nubes de veneno y apaga nubes de fuego del radio, cura +10 |
-| **Pícaro** | **Manto de sombras** | 20 s | 3.5 s invisible: los enemigos lo ignoran (dejan de perseguir/atacar y deambulan); proyectiles y hazards siguen pegando; **se rompe al atacar**; el Necromante y el dragón siguen cazando |
-| **Mago** | **Meteoro** | 50 s | Canalización 1.0 s sobre el blanco de `aimTarget` (anillo en el suelo), roca que cae 0.6 s con estela de fuego y explota r~150 por ×3 del fuerte **de fuego**: ×1.5 a no-muertos/vegetales, fractura térmica (derrite el hielo), detona nubes de veneno y calcina esporadores |
-| **Clérigo** | **Santuario** | 40 s | Canalización 1.0 s y siembra suelo sagrado r~170 durante 6 s: regen ~1.5/s al jugador dentro, desintoxica veneno/quemadura, purifica nubes que entran y **ralentiza ×0.8 a todos los no-jefe/no-dragón dentro** |
-| **Druida** | **Tirón de la tierra** | 30 s | Canalización 0.5 s (terremoto con grietas y enredaderas), atrae hacia la druida a todos en r~220, **enraíza 1.2 s** (entra en aperturas +50 %), 12 de daño + slow 2 s |
-| **Explorador** | **Lluvia de flechas** | 40 s | 1.5 s: ~14 flechas caen sobre r~130 del blanco de `aimTarget` en 1.2 s (la primera cae clavada en el blanco), ~9.5 físicas cada una; los alcanzados quedan **marcados 3 s (+30 % de daño recibido)** con sello violeta |
+| **Pícaro** | **Manto de sombras** | 20 s | 3.5 s invisible: los enemigos lo ignoran (dejan de perseguir/atacar y deambulan); proyectiles y hazards siguen pegando; **se rompe al aterrizar el primer golpe** (v0.9.19: no al atacar — así el crit por la espalda alcanza a pagar antes de que la IA despierte); el Necromante y el dragón siguen cazando |
+| **Mago** | **Meteoro** | 50 s | Canalización 1.0 s sobre el blanco de `aimTarget` (anillo en el suelo), roca que cae **en diagonal 45°** (~1.5× el diámetro del sol: r30 contra r20 — v0.9.19) en 0.6 s con estela de fuego y explota r~150 por ×3 del fuerte **de fuego**: ×1.5 a no-muertos/vegetales, fractura térmica (derrite el hielo), detona nubes de veneno y calcina esporadores |
+| **Clérigo** | **Santuario** | 40 s | Canalización 1.0 s y siembra **un círculo dorado con chispas resplandecientes** (r~170, 6 s — v0.9.19: antes el degradado verdoso se leía como veneno; ahora chispas que orbitan y parpadean + destellos en cruz + nova dorada al sembrarse): regen ~1.5/s al jugador dentro, desintoxica veneno/quemadura, purifica nubes que entran y **ralentiza ×0.8 a todos los no-jefe/no-dragón dentro** |
+| **Druida** | **Tirón de la tierra** | 30 s | Canalización 0.5 s (terremoto con **grietas que corren hacia el facing** — cono desde los pies, v0.9.19: antes era un estallido radial centrado — y enredaderas), atrae hacia la druida a todos en r~220, **enraíza 1.2 s** (entra en aperturas +50 %), 12 de daño + slow 2 s |
+| **Explorador** | **Lluvia de flechas** | 40 s | 1.5 s: ~14 flechas caen sobre r~130 del blanco de `aimTarget` en 1.2 s (la primera cae clavada en el blanco), ~9.5 físicas cada una; los alcanzados quedan **marcados 3 s (+30 % de daño recibido)** con sello violeta. **Telegrafía (v0.9.19):** elipse violeta 20 % más grande de diámetro, que se borra al interrumpirse la salva |
 
 Mecánicas de combate nuevas que acompañan a los ultimates:
 
@@ -865,3 +868,20 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   VFX/SFX propio y un rótulo corto al lanzar (en la línea de `¡PARRY!`). Suite headless
   verde con 68 aserciones nuevas (framework + los 7 ultimates + espalda + marca + enraizado
   + humos de dibujo).
+- **v0.9.19** — **Ajustes de playtest de los ultimates** (§4.7), los siete pedidos tras la
+  primera prueba completa: (1) el anillo de cooldown del HUD **por fin avanza** — `ultCd`
+  no decaía y el ultimate nunca podía relanzarse; (2) el **Torbellino es un barrido
+  horizontal**: el sprite gira sobre sus pies (eje vertical, `scaleX` = coseno del giro)
+  con la espada extendida que barre el suelo en elipse con perspectiva, y la estela son
+  arcos achatados (antes era un anillo vertical abstracto); (3) el **Manto cae con el
+  primer golpe que aterriza**, no al atacar — el crit por la espalda alcanza a pagar antes
+  de que la IA despierte y el enemigo gire; (4) el **Meteoro cae en diagonal 45°** y la
+  roca es ~1.5× el diámetro del sol (r30 contra r20); (5) el **Santuario es un círculo dorado
+  con chispas resplandecientes** (orbitan, parpadean y hay destellos en cruz) + nova dorada
+  al sembrarse — el degradado verdoso anterior se leía como veneno; (6) las **grietas del
+  Tirón corren hacia el facing** de la druida (cono desde los pies), ya no son un estallido
+  radial centrado; (7) la **elipse violeta de la Lluvia es 20 % más grande** y desaparece
+  al interrumpirse la salva — el guard de las telegrafías exige estado `'ult'` (antes, un
+  golpe que cancelara la canalización dejaba el círculo colgado para siempre). Suite
+  headless verde: 80 aserciones (9 nuevas — cd que tickea y se relanza, dirección de las
+  grietas, humos de dibujo de los visuales reescritos — y el bloque del manto reescrito).
