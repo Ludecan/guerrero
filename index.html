@@ -400,6 +400,10 @@ function isOpenState(e){
 }
 /** ¿El enemigo es no-muerto? El fuego de las habilidades lo castiga con ×1.5. */
 function isUndead(e){return e.type==='skeleton'||e.type==='ghost'||e.type==='wight'||e.type==='deathknight'}
+/** ¿Es planta u hongo? El fuego también los castiga con ×1.5 (la dríade cura: quemarla es prioridad). */
+function isPlant(e){return e.type==='dryad'||e.type==='spore'}
+/** ¿No-muerto dócil? El sagrado lo atontona; al DK —su élite— y a los jefes no les funciona. */
+function isWeakUndead(e){return e.type==='skeleton'||e.type==='ghost'||e.type==='wight'}
 /** Aplica daño del jugador a un enemigo: apertura universal, flash, knockback, combo, juice y muerte. */
 function damageEnemy(e,dmg,kb,def){
   /* v0.9.16: un DK congelado/petrificado no puede mantener su guardia */
@@ -414,22 +418,28 @@ function damageEnemy(e,dmg,kb,def){
   const col=e.type==='skeleton'?'#cfc6a8':e.type==='demon'?'#f80':'#8b9';
   burst(e.x,e.y-(e.z||0)-e.r*.6,6,col,140);
   if(open)burst(e.x,e.y-(e.z||0)-e.r*.6,4,'#ffd76a',150);
-  addText(e.x+rnd(-6,6),e.y-(e.z||0)-e.r-14,Math.round(dmg),(G.p.riposte>0||open)?'#ffd76a':'#fff');
+  addText(e.x+rnd(-6,6),e.y-(e.z||0)-e.r-14,Math.round(dmg),(G.p.riposte>0||open)?'#ffd76a':'#fff',(G.p.riposte>0||open)?1.35:1);
   addHitstop(def&&def.heavy?.09:.05);addShake(def.shake);
   if(def&&def.heavy)S.heavy();else S.hit();
   if(e.hp<=0)killEnemy(e)}
-/** Muere un enemigo: drops, efectos por tipo (nube del esporador, estallido del golem) y victoria. */
-function killEnemy(e){
+/** Muere un enemigo: drops, efectos por tipo (nube del esporador, estallido del golem) y victoria.
+    Con src='fire', el esporador muerto por fuego se calcina y no suelta nube. */
+function killEnemy(e,src){
   if(e.type==='boss'){dropChest(e.x,e.y);bossDefeat();return}
   e.state='die';e.t=0;G.kills++;S.die();
   burst(e.x,e.y-(e.z||0),14,e.type==='demon'?'#f70':'#9ab',180);
   if(G.miniB===e)G.miniB=null;
   if(e.type==='spore'){
-    /* v0.9.12: el veneno tarda 35% más en aparecer (warn .5 → .675), dura 25% menos (3.75)
-       y es 25% más ancho (77.5): playtest pedía más margen para los melee.
-       v0.9.17: warn .675 → .81 (+20 %): playtest pidió todavía más margen */
-    G.clouds.push({x:e.x,y:e.y,r:77.5,type:'poison',life:3.75,max:3.75,t:0,warn:.81,track:20,dmg:6,tick:0});
-    S.poison();
+    /* v0.9.17: el fuego quema la carga — el esporador muerto por fuego no suelta nube
+       (premio: camino seguro). A melee sí: la nube queda y puede detonarse con fuego */
+    if(src==='fire'){burst(e.x,e.y-(e.z||0)-8,12,'#f80',220);noise(.15,.12,'lowpass',600,120)}
+    else{
+      /* v0.9.12: el veneno tarda 35% más en aparecer (warn .5 → .675), dura 25% menos (3.75)
+         y es 25% más ancho (77.5): playtest pedía más margen para los melee.
+         v0.9.17: warn .675 → .81 (+20 %): playtest pidió todavía más margen */
+      G.clouds.push({x:e.x,y:e.y,r:77.5,type:'poison',life:3.75,max:3.75,t:0,warn:.81,track:20,dmg:6,tick:0});
+      S.poison();
+    }
   }
   if(e.type==='golem'){
     /* v0.9.16: el golem estalla al morir y quema alrededor (enemigos y jugador):
@@ -1485,7 +1495,7 @@ function burst(x,y,n,c,sp){for(let i=0;i<n;i++){const a=rnd(TAU),v=rnd(sp*.3,sp)
   G.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v*.6-rnd(20,80),life:l,max:l,c,s:rnd(1.5,3.5),g:300})}}
 function dust(x,y,n){for(let i=0;i<n;i++){const l=rnd(.25,.45);
   G.parts.push({x:x+rnd(-8,8),y:y+rnd(-3,3),vx:rnd(-40,40),vy:rnd(-50,-10),life:l,max:l,c:'#876',s:rnd(1.5,3),g:150})}}
-function addText(x,y,txt,c){G.texts.push({x,y,txt:''+txt,c,life:.9,max:.9})}
+function addText(x,y,txt,c,size){G.texts.push({x,y,txt:''+txt,c,life:.9,max:.9,size:size||1})}
 /** Actualiza partículas y textos flotantes: recorta a 350 y compacta en el lugar (sin arreglos nuevos). */
 function updateParts(dt){
   for(const p of G.parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.g||0)*dt}
@@ -1828,23 +1838,55 @@ function updateGems(dt){const P=G.p;
   G.gems.length=n;
 }
 /* ---------- habilidades automáticas ---------- */
-/** Daño de habilidades: apertura universal (+50 %) y fuego ×1.5 contra no-muertos. */
+/** Daño de habilidades: apertura universal (+50 %) y capa elemental (×1.5, se toma el mayor). */
 function abDamage(e,dmg,kbx,fire){
-  /* R1/R2 (v0.9.17): bonificaciones de regla; cue sin texto: destellos dorados */
-  const open=isOpenState(e),burn=!!fire&&isUndead(e);
+  /* R1 (v0.9.17): la apertura es su propia capa (+50 %) */
+  const open=isOpenState(e);
   if(open)dmg*=1.5;
-  if(burn)dmg*=1.5;
+  /* R2 (v0.9.17): los bonos elementales NO apilan — se toma el mayor (todos ×1.5):
+     fuego × no-muertos/vegetal, y fractura térmica × congelado/petrificado */
+  let elem=1;
+  if(fire&&(isUndead(e)||isPlant(e)))elem=1.5;
+  if(fire&&(e.frozen>0||e.petT>0))elem=1.5;
+  if(elem>1)dmg*=elem;
+  /* fractura térmica: el fuego derrite el hielo (la piedra aguanta); cue: vapor y siseo */
+  if(fire&&e.frozen>0){e.frozen=0;burst(e.x,e.y-(e.z||0)-e.r*.6,10,'#cfe8f0',160);noise(.15,.1,'highpass',1500,3500)}
   e.hp-=dmg;e.flash=.1;
   burst(e.x,e.y-(e.z||0)-e.r*.5,4,'#ffd76a',120);
-  if(open||burn)burst(e.x,e.y-(e.z||0)-e.r*.5,5,'#ffe9a0',170);
+  if(open||elem>1){
+    burst(e.x,e.y-(e.z||0)-e.r*.5,5,'#ffe9a0',170);
+    /* cue pedido: el daño bonus explota como número dorado agrandado */
+    addText(e.x+rnd(-6,6),e.y-(e.z||0)-e.r-14,Math.round(dmg),'#ffd76a',1.35);
+  }
   if(kbx)e.kx+=kbx;
-  if(e.hp<=0)killEnemy(e);
+  if(e.hp<=0)killEnemy(e,fire?'fire':'');
 }
+/** Strike divino: daña, atontona a los no-muertos dóciles y purifica nubes de veneno cercanas. */
 function strikeAt(e,dmg){G.fx.push({k:'bolt',x:e.x,y:e.y,t:.18,max:.18});
   noise(.12,.12,'highpass',2000,700);
   abDamage(e,dmg,0);
+  /* v0.9.17: el sagrado atontona a los no-muertos dóciles (DK y jefes fuera):
+     stun corto a propósito — el fuego ya paga con daño, el sagrado con control */
+  if(!e.gone&&e.state!=='die'&&e.state!=='stagger'&&isWeakUndead(e)){
+    e.state='stagger';e.t=.7;
+    burst(e.x,e.y-(e.z||0)-e.r*.6,6,'#ffe9a0',150);
+  }
+  purifyPoison(e.x,e.y,90);
 }
-/** Habilidades automáticas (rayo, nova, hielo, orbitantes, aura, flecha astral): cds, efectos y detonación de nubes. */
+/** El sagrado disuelve nubes de veneno cercanas (chispa dorada y canto, sin explosión ni daño). */
+function purifyPoison(x,y,R){
+  let did=false;
+  for(const c of G.clouds){
+    if(c.life<=0||c.type!=='poison')continue;
+    if(Math.hypot(c.x-x,c.y-y)>=R+c.r)continue;
+    c.life=0;did=true;
+    G.fx.push({k:'nova',x:c.x,y:c.y,r:c.r,t:.3,max:.3,c:'255,240,200'});
+    burst(c.x,c.y-10,10,'#ffe9a0',150);
+  }
+  if(did){tone(660,990,.18,'sine',.06);tone(990,1320,.22,'sine',.04)}
+  G.clouds=G.clouds.filter(c=>c.life>0);
+}
+/** Habilidades automáticas (rayo, nova, hielo, orbitantes, aura, flecha astral): cds, efectos y nubes (fuego detona veneno, hielo apaga fuego). */
 function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
   const dm=P.st.dmg;
   if(ab.orbit>0){
@@ -1947,6 +1989,19 @@ function updateAbilities(dt){const P=G.p,ab=P.ab;if(!P)return;
           if(fresh)e.frozen=slow;
         }
       }
+      /* R2 (v0.9.17): el hielo apaga las nubes de fuego de la rasante del dragón
+         (vapor): denegar el suelo quemado — el espejo de detonar veneno con fuego */
+      let steam=false;
+      for(const c of G.clouds){
+        if(c.life<=0||c.type!=='fire')continue;
+        const cdx=(c.x-P.x)*P.facing,cdy=c.y-P.y;
+        if(cdx>0&&cdx<200&&Math.abs(cdy)<cdx*.55+30){
+          c.life=0;steam=true;
+          G.fx.push({k:'nova',x:c.x,y:c.y,r:c.r*1.2,t:.3,max:.3,c:'220,235,245'});
+          burst(c.x,c.y-10,10,'#dfe8ee',150);
+        }
+      }
+      if(steam){noise(.3,.14,'highpass',1200,3200);G.clouds=G.clouds.filter(c=>c.life>0)}
     }
   }
 }
@@ -4650,6 +4705,7 @@ function drawClouds(){
     ctx.beginPath();ctx.ellipse(sx,sy,r,r*.6,0,0,TAU);ctx.fill();
   }
 }
+/** Dibuja las partículas (cuadrados) y los textos flotantes; los bonus usan su fuente agrandada. */
 function drawParts(){
   for(const p of G.parts){
     ctx.globalAlpha=clamp(p.life/p.max,0,1);
@@ -4662,6 +4718,8 @@ function drawParts(){
   for(const t of G.texts){
     ctx.globalAlpha=clamp(t.life/t.max,0,1);
     ctx.fillStyle=t.c;
+    /* v0.9.17: el daño bonus explota como número agrandado (cue pedido) */
+    ctx.font=t.size>1?'bold '+Math.round(13*t.size)+'px monospace':'bold 13px monospace';
     ctx.fillText(t.txt,t.x-G.camX,t.y);
   }
   ctx.globalAlpha=1;ctx.textAlign='left';

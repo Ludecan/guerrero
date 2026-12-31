@@ -685,6 +685,72 @@ console.log('== v0.9.17 ajustes: parry universal · mirada devuelta · veneno no
   ok(G.p.hp===1,'a 1 HP el tick de veneno no hace nada');
 }
 
+console.log('== v0.9.17 elementales: vegetales · esporador calcinado · fractura · sagrado · números ==');
+{
+  /* fuego ×1.5 contra vegetales (dríade, esporador) */
+  G.clsIdx=0;resetGame();
+  const d=addEnemy('dryad',G.p.x+100,G.p.y);
+  const hp0=d.hp;
+  abDamage(d,10,0,1);
+  ok(Math.abs((hp0-d.hp)-15)<.01,'el fuego hace ×1.5 a la dríade (vegetal)');
+}
+{
+  /* esporador muerto por fuego: calcinado, sin nube; a melee sí le suelta */
+  G.clsIdx=0;resetGame();
+  const s1=addEnemy('spore',G.p.x+100,G.p.y);
+  abDamage(s1,999,0,1);
+  ok(G.clouds.length===0,'el esporador muerto por fuego no suelta nube (carga calcinada)');
+  const s2=addEnemy('spore',G.p.x+100,G.p.y);
+  abDamage(s2,999,0,0);
+  ok(G.clouds.length===1&&G.clouds[0].type==='poison','el esporador muerto a melee sí suelta nube');
+}
+{
+  /* fractura térmica: fuego ×1.5 contra congelado y derrite el hielo */
+  G.clsIdx=0;resetGame();
+  const o=addEnemy('orc',G.p.x+100,G.p.y);o.frozen=2;
+  const hp0=o.hp;
+  abDamage(o,10,0,1);
+  ok(Math.abs((hp0-o.hp)-22.5)<.01,'congelado + fuego = apertura ×1.5 y elemental ×1.5 (22.5)');
+  ok(o.frozen===0,'el fuego derrite el hielo (fractura térmica)');
+  const dk=addEnemy('deathknight',G.p.x+120,G.p.y);dk.frozen=2;
+  const dh0=dk.hp;
+  abDamage(dk,10,0,1);
+  ok(Math.abs((dh0-dk.hp)-22.5)<.01,"los bonos elementales no apilan: no-muerto + térmica = ×1.5 (se toma el mayor)");
+}
+{
+  /* el hielo apaga las nubes de fuego del dragón */
+  G.clsIdx=0;resetGame();
+  G.p.ab.ice=1;G.abT.ice=0;G.p.facing=1;
+  G.clouds.push({x:G.p.x+120,y:G.p.y,r:36,type:'fire',life:2.2,max:2.2,t:0,warn:0,track:0,dmg:6,tick:0});
+  updateAbilities(.016);
+  ok(G.clouds.length===0,'el hielo apaga la nube de fuego (vapor)');
+}
+{
+  /* sagrado: atontona dóciles, al DK no, y purifica nubes de veneno */
+  G.clsIdx=0;resetGame();
+  const sk=addEnemy('skeleton',G.p.x+100,G.p.y);
+  strikeAt(sk,5);
+  ok(sk.state==='stagger'&&sk.t<=.71,'el sagrado atontona al esqueleto (0.7 s)');
+  const dk=addEnemy('deathknight',G.p.x+150,G.p.y);
+  strikeAt(dk,5);
+  ok(dk.state!=='stagger',"el sagrado no atontona al Death Knight");
+  G.clouds.push({x:G.p.x+100,y:G.p.y,r:77.5,type:'poison',life:3,max:3,t:0,warn:0,track:0,dmg:6,tick:0});
+  const o2=addEnemy('orc',G.p.x+110,G.p.y);
+  strikeAt(o2,5);
+  ok(G.clouds.length===0,'el sagrado purifica la nube de veneno cercana (sin explosión)');
+}
+{
+  /* cue pedido: el daño bonus explota como número dorado agrandado */
+  G.clsIdx=0;resetGame();
+  const o=addEnemy('orc',G.p.x+40,G.p.y);
+  damageEnemy(o,10,100,{shake:0});
+  ok(G.texts[G.texts.length-1].size===1,'golpe normal: número del tamaño de siempre');
+  o.state='stagger';
+  damageEnemy(o,10,100,{shake:0});
+  const t=G.texts[G.texts.length-1];
+  ok(t.size>1&&t.c==='#ffd76a','golpe en apertura: número dorado agrandado');
+}
+
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
 process.exit(fails===0?0:1);
 `;
