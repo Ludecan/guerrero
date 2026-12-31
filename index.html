@@ -327,12 +327,15 @@ function startDash(){const P=G.p;
   P.state='dash';P.t=0;P.dashVx=-P.facing*680;P.dashVy=0;P.dashCd=.85;
   if(P.z===0){P.vz=220;P.z=.01} /* hop: el arco cae por la gravedad común (z>0) */
   P.invuln=Math.max(P.invuln,.26);S.dash();dust(P.x,P.y,5)}
-/** Aplica daño enemigo al jugador con i-frames, knockback, estados y muerte. */
+/** Aplica daño enemigo al jugador con i-frames, knockback, estados y muerte.
+    Con o.noKill el golpe nunca baja de 1 HP (veneno). */
 function hurtPlayer(dmg,srcX,o={}){const P=G.p;
   if(P.state==='dead')return;
   if(P.invuln>0&&!o.noIframe)return;
   dmg*=ENEMY_DMG;
   if(P.markT>0)dmg*=1.3;
+  /* v0.9.17: el veneno nunca da el golpe final — solo puede bajar hasta 1 HP */
+  if(o.noKill){if(P.hp<=1)return;dmg=Math.min(dmg,P.hp-1)}
   P.hp-=dmg;G.hurtFlash=.35;addShake(4);
   if(!o.silent)S.hurt();
   if(!o.noKb){P.state='hurt';P.t=0;P.invuln=.9;
@@ -422,9 +425,10 @@ function killEnemy(e){
   burst(e.x,e.y-(e.z||0),14,e.type==='demon'?'#f70':'#9ab',180);
   if(G.miniB===e)G.miniB=null;
   if(e.type==='spore'){
-    /* v0.9.12: el veneno tarda 35% más en aparecer (warn .675), dura 25% menos (3.75)
-       y es 25% más ancho (77.5): playtest pedía más margen para los melee */
-    G.clouds.push({x:e.x,y:e.y,r:77.5,type:'poison',life:3.75,max:3.75,t:0,warn:.675,track:20,dmg:6,tick:0});
+    /* v0.9.12: el veneno tarda 35% más en aparecer (warn .5 → .675), dura 25% menos (3.75)
+       y es 25% más ancho (77.5): playtest pedía más margen para los melee.
+       v0.9.17: warn .675 → .81 (+20 %): playtest pidió todavía más margen */
+    G.clouds.push({x:e.x,y:e.y,r:77.5,type:'poison',life:3.75,max:3.75,t:0,warn:.81,track:20,dmg:6,tick:0});
     S.poison();
   }
   if(e.type==='golem'){
@@ -466,7 +470,7 @@ function updatePlayer(dt){const P=G.p;
   }
   /* veneno */
   if(P.poison>0){P.poison-=dt;P.poisonTick-=dt;
-    if(P.poisonTick<=0){P.poisonTick=.6;hurtPlayer(2,null,{noKb:true,noIframe:true,silent:true});
+    if(P.poisonTick<=0){P.poisonTick=.6;hurtPlayer(2,null,{noKb:true,noIframe:true,silent:true,noKill:true});
       if(P.state!=='dead')burst(P.x+rnd(-8,8),P.y-20+rnd(-10,10),2,'#6d5',60)}}
   if(P.burn>0){P.burn-=dt;P.burnTick-=dt;
     if(P.burnTick<=0){P.burnTick=.5;hurtPlayer(1,null,{noKb:true,noIframe:true,silent:true});
@@ -480,6 +484,12 @@ function updatePlayer(dt){const P=G.p;
     if(P.petT<=0){P.state='idle';P.t=0;burst(P.x,P.y-24,10,'#cccccc',140);S.land()}
     else{if(P.state!=='petrified'){P.state='petrified';P.t=0}clampPlayer();return}
   }
+  /* v0.9.17: parry universal — cubrirse es la prioridad: el parry cancela lo que
+     estés haciendo (ataque, dash, hit-stun). Muerto y petrificado ya volvieron arriba */
+  if(pressed.parry&&P.parryCd<=0&&P.state!=='parry'){
+    P.state='parry';P.t=0;P.parryCd=.75*P.st.pc;P.parryT=PARRY_WIN*P.st.pw;
+    noise(.08,.05,'highpass',2000,4000)
+  }
   const dx=P.rootT>0?0:(keys.right?1:0)-(keys.left?1:0),
         dy=P.rootT>0?0:(keys.down?1:0)-(keys.up?1:0);
   const st=P.state;
@@ -491,7 +501,6 @@ function updatePlayer(dt){const P=G.p;
     if(dx||dy)P.anim+=dt;else P.anim=0;
     if(pressed.jump&&P.z===0&&P.rootT<=0){P.vz=345;P.z=.01;S.jump();dust(P.x,P.y,6)}
     if(pressed.dash&&P.dashCd<=0&&P.rootT<=0)startDash();
-    else if(pressed.parry&&P.parryCd<=0){P.state='parry';P.t=0;P.parryCd=.75*P.st.pc;P.parryT=PARRY_WIN*P.st.pw;noise(.08,.05,'highpass',2000,4000)}
     else if(pressed.atkL)startAttack(P.z>0?'air':COMBO[Math.min(P.combo,2)]);
     else if(pressed.atkH){
       /* fuerte con cooldown, salvo como remate de combo (guerrero luz×2, resto luz×3) */
@@ -1497,9 +1506,13 @@ function updateFx(dt){const P=G.p;
       G.fx[n++]=f}}
   G.fx.length=n}
 /* ---------- proyectiles ---------- */
-/** Parry de proyectil: el desviado vuelve al atacante; la roca de la catapulta se anula. */
+/** Parry de proyectil: el desviado vuelve al atacante; la serpiente de la gorgona
+    dispara un cono de petrificación del jugador; la roca de la catapulta se anula. */
 function deflect(pr){G.parries++;G.slowmo=Math.max(G.slowmo,.2);S.parry();
   burst(pr.x,pr.y-(pr.z||0),10,'#8ef',200);addText(G.p.x,G.p.y-64,'¡PARRY!','#88eeff');
+  /* v0.9.17: la serpiente no se devuelve — el parry dispara el cono de petrificación
+     propio del jugador, como si devolviera la mirada de la gorgona */
+  if(pr.type==='snake'){pr.life=0;returnGaze(G.p);return true}
   /* v0.9.16: el proyectil desviado vuelve al atacante (si hay a quién devolverlo):
      el parry se vuelve herramienta ofensiva. La roca de la catapulta no lleva src
      (demasiado grande para desviarse): se anula como siempre */
@@ -1510,6 +1523,18 @@ function deflect(pr){G.parries++;G.slowmo=Math.max(G.slowmo,.2);S.parry();
     pr.vx=dx/d*sp;pr.vy=dy/d*sp;pr.friendly=1;pr.life=Math.max(pr.life,.9);
     return true}
   return false}
+/** Cono del jugador al parear la serpiente de la gorgona: mismo cono, petrificación y
+    efectos que su mirada (250 px); hasta la propia gorgona puede quedar petrificada. */
+function returnGaze(P){
+  G.fx.push({k:'gaze',x:P.x,y:P.y-24,f:P.facing,t:.25,max:.25});
+  noise(.3,.1,'highpass',800,2500);
+  for(const o of G.enemies){
+    if(o.gone||o.state==='die'||o.type==='boss'||o.type==='dragon'||o.petT>0)continue;
+    const ox=(o.x-P.x)*P.facing,oy=o.y-P.y;
+    if(ox>0&&ox<250&&Math.abs(oy)<ox*.5+14){
+      o.petT=1.5;burst(o.x,o.y-(o.z||0)-o.r*.6,8,'#999',130);noise(.14,.12,'lowpass',900,200)}
+  }
+}
 /* apunta al enemigo más cercano dentro del cono frontal */
 function aimTarget(P,maxD){let best=null,bd=maxD||460;
   for(const e of G.enemies){if(e.gone||e.state==='die')continue;

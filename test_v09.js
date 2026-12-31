@@ -455,7 +455,7 @@ console.log('== v0.9.12: la nube de veneno del esporador ==');
   const s=addEnemy('spore',G.p.x+100,G.p.y);
   killEnemy(s);
   const c=G.clouds[G.clouds.length-1];
-  ok(c.warn===.675,'el veneno tarda 35% más en aparecer (warn .5 → .675)');
+  ok(c.warn===.81,'el veneno tarda 20 % más en aparecer tras el ajuste v0.9.17 (warn .675 → .81)');
   ok(c.life===3.75&&c.max===3.75,'la nube dura 25% menos (5 → 3.75)');
   ok(c.r===77.5,'la nube es 25% más ancha (62 → 77.5)');
 }
@@ -649,6 +649,40 @@ console.log('\\n== Fixes post-v0.9.16: clamp, pfire, paletas, compactación, glo
   ok(__cc.gradR/60<40,'gradientes radiales por frame en régimen: '+(__cc.gradR/60).toFixed(1));
   ok(__cc.shadow===0,'sin shadowBlur por frame con orc y demonio: '+__cc.shadow);
   ok(__cc.drawImage>0,'los glows se blitean con drawImage ('+__cc.drawImage+')');
+}
+
+console.log('== v0.9.17 ajustes: parry universal · mirada devuelta · veneno no letal ==');
+{
+  G.clsIdx=0;resetGame();
+  G.p.state='hurt';G.p.t=0;G.p.parryCd=0;
+  pressed.parry=true;updatePlayer(.016);delete pressed.parry;
+  ok(G.p.state==='parry'&&G.p.parryT>0,'el parry cancela el hit-stun (cubrirse es la prioridad)');
+  startAttack('a1');G.p.parryCd=0;
+  pressed.parry=true;updatePlayer(.016);delete pressed.parry;
+  ok(G.p.state==='parry','el parry cancela un ataque en curso');
+  G.p.petT=.5;G.p.state='petrified';G.p.parryCd=0;
+  pressed.parry=true;updatePlayer(.016);delete pressed.parry;
+  ok(G.p.state==='petrified','petrificado no puede parry');
+}
+{
+  G.clsIdx=0;resetGame();
+  const g=addEnemy('gorgon',G.p.x+120,G.p.y);
+  const o=addEnemy('orc',G.p.x+180,G.p.y);
+  G.p.facing=1;G.p.parryT=.2;
+  const pr={x:G.p.x+20,y:G.p.y,z:20,vx:-100,vy:0,r:7,dmg:10,type:'snake',life:4,src:g};
+  deflect(pr);
+  ok(pr.life===0,'la serpiente pareada se consume (ya no se devuelve)');
+  ok(o.petT>0,'el cono petrifica lo que hay enfrente');
+  ok(g.petT>0,'el cono petrifica incluso a la propia gorgona (mirada devuelta)');
+}
+{
+  G.clsIdx=0;resetGame();
+  G.p.hp=3;G.p.poison=2;G.p.poisonTick=0;
+  updatePlayer(.016);
+  ok(G.p.hp===1&&G.p.state!=='dead','el veneno baja hasta 1 HP pero no mata');
+  G.p.poisonTick=0;
+  updatePlayer(.016);
+  ok(G.p.hp===1,'a 1 HP el tick de veneno no hace nada');
 }
 
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
