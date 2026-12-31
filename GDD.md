@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.21 (build v0.9.15)
+> Game Design Document · versión 1.22 (build v0.9.18)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -54,6 +54,7 @@ te da el poder (o la habilidad) que tú elijas.
 | Salto | ESPACIO |
 | Dash / esquiva (salto hacia atrás, i-frames) | C (alias: L / SHIFT) |
 | Parry | V |
+| Ultimate (uno por clase, §4.7) | B |
 | Elegir mejora | ← → / WASD + Z/X/ENTER · 1 / 2 / 3 · clic |
 | Elegir clase (título) | ← → o 1-7 |
 | Pausa | P / ESC |
@@ -171,6 +172,47 @@ Notas de diseño:
   aire, cabeza `hair`) y con **cota de malla** (`mail:1`: anillos entrelazados, cuello de
   paño y cinturón de cuero con hebilla); el Paladín conserva yelmo y placa dorada. El torso
   lo dibuja `drawClassTorso`, compartido por el jugador en juego y la preview del título.
+
+### 4.7 Ultimates por clase (tecla B, v0.9.18)
+Cada clase tiene **un ultimate en la tecla B**, disponible **desde el arranque** (sin
+desbloqueo por nivel) y con **cooldown fijo por clase** (más fuerte = más lento; sin
+cargas ni acumulación por matanzas). Escala con **Filo** (`st.dmg`) como todo lo demás.
+Lanzarlo bloquea al jugador en el estado `'ult'` (no se mueve ni ataca); **un golpe que
+meta `hurt` interrumpe la mayoría de las canalizaciones** (el cd ya gastado es el castigo)
+— única excepción el Torbellino del Guerrero, que se cubre con i-frames propios. Los
+efectos de control (stun/root/marca/slow) **respetan la hiperalmadura**: el Necromante y
+el dragón quedan excluidos (reciben el daño, no el control), como ya pasaba con congelado
+y aturdimiento. El HUD muestra un anillo de cooldown con la tecla **B**.
+
+| Clase | Ultimate | Cd | Efecto |
+|---|---|---|---|
+| **Guerrero** | **Torbellino** | 35 s | Giro de 1 s que golpea todo a ~130 px: ×1.3 del fuerte repartido en 3 ticks, el último aturde a los golpeados, cuenta como fuerte para shatter (×2 contra congelado/petrificado en el primer tick), i-frames durante todo el giro y knockback hacia afuera |
+| **Paladín** | **Juicio divino** | 45 s | Canalización 0.8 s (anillo dorado creciente = telegrafía), nova sagrada r~200 por ×3 del fuerte, atontona 1.5 s a los no-muertos dóciles, purifica nubes de veneno y apaga nubes de fuego del radio, cura +10 |
+| **Pícaro** | **Manto de sombras** | 20 s | 3.5 s invisible: los enemigos lo ignoran (dejan de perseguir/atacar y deambulan); proyectiles y hazards siguen pegando; **se rompe al atacar**; el Necromante y el dragón siguen cazando |
+| **Mago** | **Meteoro** | 50 s | Canalización 1.0 s sobre el blanco de `aimTarget` (anillo en el suelo), roca que cae 0.6 s con estela de fuego y explota r~150 por ×3 del fuerte **de fuego**: ×1.5 a no-muertos/vegetales, fractura térmica (derrite el hielo), detona nubes de veneno y calcina esporadores |
+| **Clérigo** | **Santuario** | 40 s | Canalización 1.0 s y siembra suelo sagrado r~170 durante 6 s: regen ~1.5/s al jugador dentro, desintoxica veneno/quemadura, purifica nubes que entran y **ralentiza ×0.8 a todos los no-jefe/no-dragón dentro** |
+| **Druida** | **Tirón de la tierra** | 30 s | Canalización 0.5 s (terremoto con grietas y enredaderas), atrae hacia la druida a todos en r~220, **enraíza 1.2 s** (entra en aperturas +50 %), 12 de daño + slow 2 s |
+| **Explorador** | **Lluvia de flechas** | 40 s | 1.5 s: ~14 flechas caen sobre r~130 del blanco de `aimTarget` en 1.2 s (la primera cae clavada en el blanco), ~9.5 físicas cada una; los alcanzados quedan **marcados 3 s (+30 % de daño recibido)** con sello violeta |
+
+Mecánicas de combate nuevas que acompañan a los ultimates:
+
+- **Crit por la espalda (sólo Pícaro, sólo melee):** golpear a un enemigo cuyo `facing` se
+  aleja del jugador (`|Δx|>10`) paga **×2**, y apila con la apertura (+50 %) y el riposte
+  (gana el mayor). El facing queda fijo durante el windup/ataque y mientras la IA está
+  suspendida (stagger/congelado/petrificado/enraizado), así que la jugada es colarse detrás
+  de un enemigo comprometido — el Manto da la ventana segura. Cue: número blanco agrandado
+  + crujido seco.
+- **Marca en enemigos (la lluvia del Explorador):** el enemigo marcado recibe **×1.3 de
+  daño de cualquier fuente** (capa propia y multiplicativa en `damageEnemy` y `abDamage`;
+  no es estado abierto) — simétrico a la marca del farol sobre el jugador. Cue: sello
+  violeta pulsante sobre el enemigo.
+- **Enraizado (`bindT`):** el Tirón de la druida aplica un nuevo **estado abierto** (igual
+  que congelado/petrificado: suspende la IA y paga +50 %). Un Death Knight enraizado no
+  puede mantener su guardia.
+- **`espeed(e)` (refactor interno):** un único helper centraliza la velocidad del enemigo
+  (`EDEF.speed × slow ×0.5 × lentitud sagrada ×0.8`), reemplazando 14 copias sueltas del
+  cálculo. Efecto de paso: **la araña ahora obedece el slow** (antes usaba `EDEF.speed`
+  crudo y lo ignoraba).
 
 ---
 
@@ -805,3 +847,21 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   PRINCIPAL», 320×44 con marco dorado; hit-test `G.pauseBtn` en el handler de clic que ya
   existía para las cartas). Suite headless verde con 7 aserciones nuevas (R desde
   muerte/victoria, ENTER, escenario de goTitle, conservación de clase, botón de pausa).
+- **v0.9.18** — **Un ultimate por clase (tecla B)** (§4.7). Siete ultimates dedicados,
+  disponibles desde el arranque, con cd fijo por clase y escalando con Filo: **Torbellino**
+  (Guerrero: giro de 1 s con i-frames, ×1.3 del fuerte en 3 ticks + stagger), **Juicio
+  divino** (Paladín: nova sagrada r200 ×3, atontona no-muertos dóciles, purifica nubes,
+  cura +10), **Manto de sombras** (Pícaro: 3.5 s invisible, se rompe al atacar), **Meteoro**
+  (Mago: roca r150 ×3 de fuego, derrite el hielo y detona veneno), **Santuario** (Clérigo:
+  suelo sagrado r170 por 6 s, cura/desintoxica/ralentiza ×0.8), **Tirón de la tierra**
+  (Druida: atrae r220 + **enraíza 1.2 s** —nuevo estado abierto— + slow) y **Lluvia de
+  flechas** (Explorador: ~14 flechas que **marcan 3 s, +30 % de daño recibido**). Los
+  efectos de control respetan la hiperalmadura (Necromante/dragón reciben el daño, no el
+  control). Llega con un paquete de mecánicas de combate nuevas: **crit por la espalda**
+  (melee del Pícaro ×2 cuando el enemigo mira hacia otro lado, apila con la apertura),
+  **marca en enemigos** (×1.3 de toda fuente, sello violeta), `bindT` como estado abierto
+  (un DK enraizado no guarda) y el helper **`espeed(e)`** que centraliza la velocidad del
+  enemigo — de paso, la araña ahora obedece el slow. Cada ultimate trae su paquete
+  VFX/SFX propio y un rótulo corto al lanzar (en la línea de `¡PARRY!`). Suite headless
+  verde con 68 aserciones nuevas (framework + los 7 ultimates + espalda + marca + enraizado
+  + humos de dibujo).
