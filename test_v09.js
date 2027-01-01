@@ -819,7 +819,7 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   ok(G.p.veil===0,'el primer golpe que aterriza si rompe el manto');
 }
 {
-  /* la jugada completa del pirico: velado, por la espalda — el crit x3 paga
+  /* la jugada completa del pirico: velado, por la espalda — el crit x4 paga
      y el manto cae justo al aterrizar (los enemigos giran despues del golpe) */
   G.clsIdx=2;resetGame();
   castUlt(G.p);
@@ -828,7 +828,7 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   e.hp=70;
   G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
   playerHits(ATTACKS.a1);
-  ok(Math.abs((70-e.hp)-24)<.01,'velado + espalda: el crit x3 paga (hp='+e.hp.toFixed(1)+')');
+  ok(Math.abs((70-e.hp)-32)<.01,'velado + espalda: el crit x4 paga a un comun (hp='+e.hp.toFixed(1)+')');
   ok(G.p.veil===0,'el manto cae al aterrizar el crit');
 }
 {
@@ -843,14 +843,14 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   ok(e.state==='walk','el orco velado no ataca (seguia en walk)');
 }
 {
-  /* espalda: enemigo mirando para el lado opuesto recibe x3, numero blanco agrandado */
+  /* espalda: enemigo mirando para el lado opuesto recibe x4, numero blanco agrandado */
   G.clsIdx=2;resetGame();
   const e=addEnemy('orc',G.p.x+40,G.p.y);
   e.facing=1; /* el jugador esta a la izquierda del orco: el orco le da la espalda */
   e.hp=70;
   G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
   playerHits(ATTACKS.a1);
-  ok(Math.abs((70-e.hp)-24)<.01,'golpear la espalda del pirico hace x3 (hp='+e.hp.toFixed(1)+')');
+  ok(Math.abs((70-e.hp)-32)<.01,'golpear la espalda del pirico hace x4 a un comun (hp='+e.hp.toFixed(1)+')');
   const t=G.texts[G.texts.length-1];
   ok(t.size>1&&t.c==='#fff','el crit sale como numero blanco agrandado');
 }
@@ -873,13 +873,30 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   ok(Math.abs((70-e.hp)-8)<.01,'el guerrero no tiene crit por la espalda');
 }
 {
-  /* espalda + apertura apilan (capas propias): x3 x x1.5 = x4.5 */
+  /* espalda + apertura apilan (capas propias): x4 x x1.5 = x6 */
   G.clsIdx=2;resetGame();
   const e=addEnemy('orc',G.p.x+40,G.p.y);
   e.facing=1;e.state='stagger';e.t=1;e.hp=70;
   G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
   playerHits(ATTACKS.a1);
-  ok(Math.abs((70-e.hp)-36)<.01,'espalda (x3) + apertura (x1.5) = x4.5');
+  ok(Math.abs((70-e.hp)-48)<.01,'espalda (x4) + apertura (x1.5) = x6');
+}
+{
+  /* v0.9.23: el crit por la espalda pulsa segun el blanco — comunes x4, jefes y
+     mini-jefes x3 (es single-target: paga mas contra la multitud, pero los jefes
+     no se derriten tan rapido). Cada blanco se aísla limpiando G.enemies. */
+  G.clsIdx=2;resetGame();
+  const hit=e=>{G.enemies.length=0;G.enemies.push(e);
+    G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();playerHits(ATTACKS.a1)};
+  const c=addEnemy('orc',G.p.x+40,G.p.y);c.facing=1;c.hp=999;c.maxhp=999;
+  hit(c);
+  ok(Math.abs((999-c.hp)-32)<.01,'espalda a un comun: x4 (8x4=32)');
+  const m=addEnemy('orc',G.p.x+40,G.p.y);m.facing=1;m.hp=999;m.maxhp=999;m.mini=true;
+  hit(m);
+  ok(Math.abs((999-m.hp)-24)<.01,'espalda a un mini-jefe: x3 (8x3=24)');
+  const b=addEnemy('boss',G.p.x+40,G.p.y);b.facing=1;b.hp=99999;b.maxhp=99999;
+  hit(b);
+  ok(Math.abs((99999-b.hp)-24)<.01,'espalda al jefe final: x3 (8x3=24)');
 }
 
 console.log('== v0.9.18 clerigo: santuario + espeed ==');

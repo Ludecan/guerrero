@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.26 (build v0.9.22)
+> Game Design Document · versión 1.27 (build v0.9.23)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -194,13 +194,15 @@ mientras el cd se recupera (v0.9.19: `ultCd` por fin decaía).
 | **Pícaro** | **Manto de sombras** | 20 s | 3.5 s invisible: los enemigos lo ignoran (dejan de perseguir/atacar y deambulan); proyectiles y hazards siguen pegando; **se rompe al aterrizar el primer golpe** (v0.9.19: no al atacar — así el crit por la espalda alcanza a pagar antes de que la IA despierte); el Necromante y el dragón siguen cazando |
 | **Mago** | **Meteoro** | 50 s | Canalización **0.5 s** (v0.9.22: antes 1.0 s — el blanco se marca y la roca ya empieza a aparecer antes; el impacto total llega a los ~0.8 s) sobre el blanco de `aimTarget` (anillo en el suelo), roca que cae **en diagonal 45°** (~1.5× el diámetro del sol: r30 contra r20 — v0.9.19) en **0.3 s** (v0.9.21: la caída tarda la mitad, antes 0.6 s) con estela de fuego y explota r~150 por ×3 del fuerte **de fuego**: ×1.5 a no-muertos/vegetales, fractura térmica (derrite el hielo), detona nubes de veneno y calcina esporadores |
 | **Clérigo** | **Santuario** | 40 s | Canalización 0.5 s (v0.9.21: antes 1.0 s — la mitad de tiempo) y siembra **un círculo dorado con chispas resplandecientes** (r~170, **9 s** — v0.9.22: ×1.5 de duración, antes 6 s; v0.9.19: antes el degradado verdoso se leía como veneno; ahora chispas que orbitan y parpadean + destellos en cruz + nova dorada al sembrarse): regen **3/s** al jugador dentro (v0.9.21: antes ~1.5/s), desintoxica veneno/quemadura, purifica nubes que entran y **ralentiza ×0.8 a todos los no-jefe/no-dragón dentro** |
-| **Druida** | **Tirón de la tierra** | 30 s | Canalización 0.5 s (terremoto con **grietas que corren hacia el facing** — cono desde los pies, v0.9.19: antes era un estallido radial centrado — y enredaderas). **v0.9.22: el Tirón es una grieta lineal** — la tierra se abre en una **franja de ~550 px de largo × ~140 de ancho (±70) hacia el facing** (antes una gota radial ×2.5 de v0.9.21; fuera el anillo de espinas que crece): atrae hacia la druida a todos en la franja hasta ~55 px, **enraíza 1.2 s** (entra en aperturas +50 %), 12 de daño + slow 2 s. Más puntería (hay que apuntar con el facing), menos área radial |
+| **Druida** | **Tirón de la tierra** | 30 s | Canalización 0.5 s (terremoto con **grietas que corren hacia el facing** — cono desde los pies, v0.9.19: antes era un estallido radial centrado — y enredaderas). **v0.9.22: el Tirón es una grieta lineal** — la tierra se abre en una **franja de ~550 px de largo × ~140 de ancho (±70) hacia el facing** (antes una gota radial ×2.5 de v0.9.21; fuera el anillo de espinas que crece); **v0.9.23: el corte echa ramas** — un árbol de subgrietas más pequeñas brota del tronco a medida que avanza y se bifurca en ramillas (solo visual; el alcance y el efecto no cambian): atrae hacia la druida a todos en la franja hasta ~55 px, **enraíza 1.2 s** (entra en aperturas +50 %), 12 de daño + slow 2 s. Más puntería (hay que apuntar con el facing), menos área radial |
 | **Explorador** | **Lluvia de flechas** | 40 s | 1.5 s: ~14 flechas caen sobre r~130 del blanco de `aimTarget` en 1.2 s (la primera cae clavada en el blanco), ~9.5 físicas cada una; los alcanzados quedan **marcados 3 s (+30 % de daño recibido)** con sello violeta. **Telegrafía (v0.9.19):** elipse violeta 20 % más grande de diámetro, que se borra al interrumpirse la salva |
 
 Mecánicas de combate nuevas que acompañan a los ultimates:
 
 - **Crit por la espalda (sólo Pícaro, sólo melee):** golpear a un enemigo cuyo `facing` se
-  aleja del jugador (`|Δx|>10`) paga **×3** (v0.9.21: antes ×2), y apila con la apertura (+50 %) y el riposte
+  aleja del jugador (`|Δx|>10`) paga **×4 a los comunes y ×3 a jefes/mini-jefes** (v0.9.23:
+  antes ×3 para todos — es un golpe de un solo blanco, así que pulsa más contra la
+  multitud; los jefes no se derriten tan rápido), y apila con la apertura (+50 %) y el riposte
   (gana el mayor). El facing queda fijo durante el windup/ataque y mientras la IA está
   suspendida (stagger/congelado/petrificado/enraizado), así que la jugada es colarse detrás
   de un enemigo comprometido — el Manto da la ventana segura. Cue: número blanco agrandado
@@ -923,3 +925,11 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   anillo de espinas que crece. Suite headless verde: **16 aserciones nuevas** (IA de
   ballestero/arquero, saeta y flecha pareables que vuelven al atacante, dibujo en todos sus
   estados; tests de tiempos de Meteoro y Tirón actualizados).
+- **v0.9.23** — **El crit por la espalda del Pícaro pulsa según el blanco** (§4.7): comunes
+  **×4**, jefes y mini-jefes **×3** (antes ×3 para todos) — es un golpe de un solo blanco,
+  así que paga más contra la multitud y los jefes no se derriten tan rápido (apilando con la
+  apertura: ×6 en comunes). La **grieta del Tirón del Druida echa ramas** (solo visual): un
+  árbol de subgrietas más pequeñas brota del corte principal a medida que avanza y se
+  bifurca en ramillas — el alcance y el efecto de la franja no cambian. Suite headless verde:
+  **3 aserciones nuevas** (espalda ×4 común / ×3 mini-jefe / ×3 jefe final) y las de ×3
+  reescritas a ×4.

@@ -502,11 +502,14 @@ function playerHits(def){const P=G.p;
       let dmg=def.dmg*P.st.dmg;
       if(P.riposte>0)dmg*=2;
       /* v0.9.18: crit por la espalda (solo pirico, solo melee) — golpear a un enemigo cuyo
-         facing se aleja del jugador paga x3 (v0.9.21). El facing queda fijo durante windup/ataque y
-         mientras la IA esta suspendida (stagger/congelado/petrificado/enraizado): la jugada
-         es colarse detras de un enemigo comprometido — el manto da la ventana segura. */
+         facing se aleja del jugador paga x4 a los comunes y x3 a jefes/mini-jefes (v0.9.23:
+         antes x3 para todos). Es un golpe de un solo blanco, asi que pulsa mas contra la
+         multitud; los jefes no se derriten tan rapido. El facing queda fijo durante
+         windup/ataque y mientras la IA esta suspendida (stagger/congelado/petrificado/
+         enraizado): la jugada es colarse detras de un enemigo comprometido — el manto da
+         la ventana segura. */
       const back=P.cls.id==='thief'&&Math.abs(P.x-e.x)>10&&e.facing!==sgn(P.x-e.x);
-      if(back)dmg*=3;
+      if(back)dmg*=(e.type==='boss'||e.mini)?3:4;
       /* v0.9.17 (R1): el +50 % de apertura se aplica en damageEnemy y cubre todos
          los estados abiertos (antes solo existía para el stagger) */
       /* v0.9.16: shatter — el fuerte quiebra a congelados/petrificados (daño ×2 y
@@ -5385,13 +5388,36 @@ function drawFx(){
       ctx.fillStyle='rgba(255,120,30,.85)';ctx.beginPath();ctx.arc(mx,my,19,0,TAU);ctx.fill();
       ctx.fillStyle='#fc0';ctx.beginPath();ctx.arc(mx-7,my-8,8,0,TAU);ctx.fill();
     }else if(f.k==='cracks'){
-      /* v0.9.22: el Tirón es una grieta lineal hacia el facing — un corte irregular que
-         se extiende hacia adelante (ya no es un abanico ni un anillo que crece). Se abre
-         con la onda, brotan lianas de espinas a lo largo del corte y se desvanece */
+      /* v0.9.23: el Tirón sigue siendo una grieta lineal hacia el facing (el movimiento
+         esta bien), pero ahora ECHE RAMAS — un arbol de subgrietas mas pequenas que nace
+         del corte principal a medida que avanza (las de atras crecen primero) y se bifurca
+         en ramillas. Brotan lianas de espinas y todo se desvanece con la onda. */
       const open=1-k,len=f.r*2.5*open,dir=f.dir>0?1:-1;
-      const jy=j=>Math.sin(j*2.3+.6)*5;
+      const jy=j=>Math.sin(j*2.3+.6)*5;   /* jitter determinista del corte (sin parpadeo) */
       ctx.lineCap='round';ctx.lineJoin='round';
-      /* fisura principal: nucleo oscuro + canto interior claro */
+      /* ramas: subgrietas que nacen del tronco, se afilan hacia la punta y se bifurcan */
+      ctx.strokeStyle='rgba(72,50,30,'+(.72*k)+')';
+      for(let i=0;i<7;i++){
+        const t=.18+i*.12,side=i%2?1:-1;          /* anclaje 18%..90%, lado alterno */
+        const grow=clamp((open-t*.6)/.4,0,1);     /* brota cuando el corte ya paso ahi */
+        if(grow<=0)continue;
+        const ox=sx+dir*len*t,oy=f.y+jy(t*7);
+        const bl=len*.36*grow*(1-t*.4);           /* largo de la rama: menor hacia la punta */
+        const ang=side*(.5+((i*53)%9)/16),ca=Math.cos(ang)*dir,sa=Math.sin(ang);
+        ctx.lineWidth=2.7*(1-t*.45);              /* rama principal: 3 segmentos angulosos */
+        ctx.beginPath();ctx.moveTo(ox,oy);
+        let px=ox,py=oy;
+        for(let s=1;s<=3;s++){const st=s/3;
+          px=ox+ca*bl*st+Math.sin(i*3.1+s*2.3)*2.2;
+          py=oy+sa*bl*.72*st+Math.cos(i*2.2+s*1.9)*2.2;
+          ctx.lineTo(px,py)}
+        ctx.stroke();
+        ctx.lineWidth=1.4;                        /* ramillas de segundo orden */
+        const mx=ox+ca*bl*.5,my=oy+sa*bl*.36;
+        ctx.beginPath();ctx.moveTo(mx,my);ctx.lineTo(mx+ca*bl*.3,my+sa*bl*.22-side*2);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+ca*bl*.25,py+sa*bl*.15);ctx.stroke();
+      }
+      /* fisura principal: nucleo oscuro + canto interior claro (encima de las ramas) */
       ctx.strokeStyle='rgba(55,36,20,'+(.9*k)+')';ctx.lineWidth=4.5;
       ctx.beginPath();ctx.moveTo(sx,f.y);
       for(let j=1;j<=7;j++)ctx.lineTo(sx+dir*len*j/7,f.y+jy(j));
@@ -5400,12 +5426,7 @@ function drawFx(){
       ctx.beginPath();ctx.moveTo(sx,f.y-1.5);
       for(let j=1;j<=7;j++)ctx.lineTo(sx+dir*len*j/7,f.y-1.5+jy(j));
       ctx.stroke();
-      /* ramalillos cortos, todavia hacia el frente */
-      ctx.strokeStyle='rgba(70,48,28,'+(.7*k)+')';ctx.lineWidth=2;
-      for(const b of [[.4,-1],[.65,1]]){
-        const bx=sx+dir*len*b[0],by=f.y+jy(b[0]*7);
-        ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+dir*len*.1,by+b[1]*15);ctx.stroke()}
-      /* lianas de espinas a lo largo del corte (sabor druida, reemplaza al anillo) */
+      /* lianas de espinas a lo largo del corte (sabor druida) */
       ctx.fillStyle='rgba(95,160,65,'+(.8*k)+')';
       for(let j=1;j<=5;j++){const t=j/5,vx=sx+dir*len*t,vy=f.y+jy(j*1.4),s=6.5*(1-t*.45);
         ctx.beginPath();ctx.moveTo(vx-3,vy);ctx.lineTo(vx+dir*s*.35,vy-s);ctx.lineTo(vx+3,vy);
