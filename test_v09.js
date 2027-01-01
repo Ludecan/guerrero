@@ -902,7 +902,7 @@ console.log('== v0.9.18 clerigo: santuario + espeed ==');
   ok(G.p.state==='ult'&&G.p.ult==='sanctuary','el clerigo canaliza el santuario');
   ok(G.sanct===null,'durante la canalizacion el santuario aun no esta sembrado');
   for(let i=0;i<70;i++)updatePlayer(.016);
-  ok(G.sanct&&G.sanct.r===170&&Math.abs(G.sanct.t-6)<.1,'la canalizacion de 0.5 s siembra el santuario r170 por 6 s');
+  ok(G.sanct&&G.sanct.r===170&&Math.abs(G.sanct.t-9)<.1,'la canalizacion de 0.5 s siembra el santuario r170 por 9 s');
 }
 {
   G.clsIdx=4;resetGame();
@@ -1151,12 +1151,14 @@ console.log('== v0.9.21: ajustes de balance de ultimates ==');
   ok(e.hp<999,'el juicio impacta al cierre de la canalizacion de 0.4 s');
 }
 {
-  /* mago: la caida del meteoro baja a 0.3 s — impacta a los ~1.3 s (antes 1.6 s) */
+  /* mago: canalizacion 0.5 s + caida 0.3 s — impacta a los ~0.8 s (v0.9.22, antes 1.3 s) */
   G.clsIdx=3;resetGame();
   const e=addEnemy('orc',G.p.x+150,G.p.y);e.hp=999;e.maxhp=999;
   castUlt(G.p);
-  for(let i=0;i<85;i++)updatePlayer(.016);  /* 1.36 s > 1.3 s: ya cayo */
-  ok(e.hp<999,'el meteoro impacta a los ~1.3 s (caida de 0.3 s, antes 1.6 s)');
+  for(let i=0;i<33;i++)updatePlayer(.016);  /* 0.528 s: la roca apenas cae, aun no impacta */
+  ok(e.hp===999,'el meteoro aun no impacta a los 0.53 s (canalizacion 0.5 s)');
+  for(let i=0;i<22;i++)updatePlayer(.016);  /* 0.88 s > 0.8 s: ya cayo */
+  ok(e.hp<999,'el meteoro impacta a los ~0.8 s (canalizacion 0.5 s + caida 0.3 s)');
 }
 {
   /* clerigo: el santuario siembra a los 0.5 s (antes 1 s) */
@@ -1176,16 +1178,95 @@ console.log('== v0.9.21: ajustes de balance de ultimates ==');
   ok(G.p.hp===53,'el santuario cura 3 hp/s (50 -> 53 en ~1 s)');
 }
 {
-  /* druida: el uron se alarga x2.5 hacia el facing — 300 al frente entra, 300 detras no */
+  /* druida: el uron es una linea estrecha hacia el facing (~550 x ~140, v0.9.22) —
+     300 al frente entra; 300 detras, 700 al frente y 120 de lado quedan fuera */
   G.clsIdx=5;resetGame();
   G.p.x=2000;G.p.facing=1;
   const fr=addEnemy('orc',G.p.x+300,G.p.y);fr.hp=999;fr.maxhp=999;
   const bk=addEnemy('orc',G.p.x-300,G.p.y);bk.hp=999;bk.maxhp=999;
   const out=addEnemy('orc',G.p.x+700,G.p.y);out.hp=999;out.maxhp=999;
+  const side=addEnemy('orc',G.p.x+300,G.p.y+50);side.hp=999;side.maxhp=999;
+  const wide=addEnemy('orc',G.p.x+300,G.p.y+120);wide.hp=999;wide.maxhp=999;
   earthpullImpact(G.p);
-  ok(fr.hp<999&&fr.bindT>0,'el uron alcanza 300 px al frente (alargado x2.5)');
-  ok(bk.hp===999,'el uron NO se alarga hacia atras: 300 px detras queda fuera');
-  ok(out.hp===999,'el uron no pasa de ~550 px al frente (700 queda fuera)');
+  ok(fr.hp<999&&fr.bindT>0,'la grieta alcanza 300 px al frente');
+  ok(bk.hp===999,'la grieta NO agarra detras: 300 px atras queda fuera');
+  ok(out.hp===999,'la grieta no pasa de ~550 px al frente (700 queda fuera)');
+  ok(side.hp<999,'la grieta agarra hasta ~70 px de lado (50 entra)');
+  ok(wide.hp===999,'la grieta es estrecha: 120 px de lado queda fuera');
+}
+
+console.log('== v0.9.22: ballestero esqueleto y arquero orco ==');
+{
+  /* los dos francotiradores entraron al bestiario */
+  ok(EDEF.xbow&&EDEF.xbow.hp===20&&EDEF.oarch&&EDEF.oarch.hp===44,
+    'xbow (20 hp) y oarch (44 hp) existen en EDEF');
+}
+{
+  /* xbow kitea: con la ballesta enfriada conserva la distancia, no carga al melee */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('xbow',G.p.x+300,G.p.y);
+  e.shootCd=99;
+  const d0=Math.abs(G.p.x-e.x);
+  for(let i=0;i<60;i++)updateEnemies(1/60); /* ~1 s */
+  const d1=Math.abs(G.p.x-e.x);
+  ok(d1>=d0-5,'el ballestero conserva la distancia (no carga): '+d0.toFixed(0)+' -> '+d1.toFixed(0));
+}
+{
+  /* xbow: marca .45 s, suelta la saeta (con src) y recarga; la saeta hiere 18 (9 x2) */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('xbow',G.p.x+300,G.p.y);
+  e.shootCd=0;e.atkCd=99;
+  updateEnemies(1/60);
+  ok(e.state==='aim','el ballestero marca antes de disparar (telegrafo .45 s)');
+  for(let i=0;i<30;i++)updateEnemies(1/60);
+  ok(e.state==='reload'&&G.proj.length===1,'suelta la saeta y queda recargando');
+  ok(G.proj[0]&&G.proj[0].type==='xbolt'&&G.proj[0].src===e,'la saeta es del ballestero (pareable)');
+  const hp0=G.p.hp;
+  for(let i=0;i<70;i++)updateProj(1/60);
+  ok(G.p.hp===hp0-18,'la saeta hiere 18 (9 x ENEMY_DMG 2)');
+}
+{
+  /* la saeta pareada vuelve al ballestero y le hace daño */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('xbow',G.p.x+300,G.p.y);e.hp=999;e.maxhp=999;
+  const pr={x:G.p.x+20,y:G.p.y,z:24,vx:-340,vy:0,r:6,dmg:9,type:'xbolt',life:2.2,src:e};
+  G.proj.push(pr);
+  G.p.parryT=.2;
+  deflect(pr);
+  ok(pr.friendly===1&&pr.vx>0,'la saeta pareada vuelve al atacante');
+  const hp0=e.hp;
+  for(let i=0;i<90;i++)updateProj(1/60);
+  ok(e.hp<hp0,'la saeta devuelta hiere al ballestero');
+}
+{
+  /* oarch: clava el arco .55 s y suelta una salva de dos flechas (con src) */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('oarch',G.p.x+320,G.p.y);
+  e.shootCd=0;e.atkCd=99;
+  updateEnemies(1/60);
+  ok(e.state==='draw','el arquero orco clava el arco (telegrafo .55 s)');
+  for(let i=0;i<36;i++)updateEnemies(1/60);
+  ok(e.state==='reload'&&G.proj.length===2,'la salva son dos flechas');
+  ok(G.proj.every(p=>p.type==='earrow'&&p.src===e),'las flechas son del arquero (pareables)');
+  const hp0=G.p.hp;
+  for(let i=0;i<90;i++)updateProj(1/60);
+  ok(G.p.hp===hp0-20,'una flecha aterriza: 20 (10 x ENEMY_DMG 2; los i-frames comen la segunda)');
+}
+{
+  /* dibujo: los dois en cada estado relevante dibujan sin errores */
+  G.clsIdx=0;resetGame();
+  let err=null;
+  for(const st of ['walk','aim','reload','bash','swipe']){
+    const e=addEnemy('xbow',300,420);e.state=st;e.t=.2;
+    try{draw()}catch(ex){err='xbow/'+st+': '+ex.message}
+    G.enemies.length=0;
+  }
+  for(const st of ['walk','draw','reload','bash','swipe']){
+    const e=addEnemy('oarch',300,420);e.state=st;e.t=.2;
+    try{draw()}catch(ex){err='oarch/'+st+': '+ex.message}
+    G.enemies.length=0;
+  }
+  ok(err===null,'ballestero y arquero orco dibujan en todos sus estados'+(err?' — '+err:''));
 }
 
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
