@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.21 (build v0.9.15)
+> Game Design Document · versión 1.27 (build v0.9.23)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -54,6 +54,7 @@ te da el poder (o la habilidad) que tú elijas.
 | Salto | ESPACIO |
 | Dash / esquiva (salto hacia atrás, i-frames) | C (alias: L / SHIFT) |
 | Parry | V |
+| Ultimate (uno por clase, §4.7) | B |
 | Elegir mejora | ← → / WASD + Z/X/ENTER · 1 / 2 / 3 · clic |
 | Elegir clase (título) | ← → o 1-7 |
 | Pausa | P / ESC |
@@ -172,6 +173,52 @@ Notas de diseño:
   paño y cinturón de cuero con hebilla); el Paladín conserva yelmo y placa dorada. El torso
   lo dibuja `drawClassTorso`, compartido por el jugador en juego y la preview del título.
 
+### 4.7 Ultimates por clase (tecla B, v0.9.18)
+Cada clase tiene **un ultimate en la tecla B**, disponible **desde el arranque** (sin
+desbloqueo por nivel) y con **cooldown fijo por clase** (más fuerte = más lento; sin
+cargas ni acumulación por matanzas). Escala con **Filo** (`st.dmg`) como todo lo demás.
+Lanzarlo bloquea al jugador en el estado `'ult'` (no se mueve ni ataca); **un golpe que
+meta `hurt` interrumpe la mayoría de las canalizaciones** (el cd ya gastado es el castigo)
+— única excepción el Torbellino del Guerrero, que se cubre con i-frames propios. Al
+interrumpirse, las telegrafías (anillo del meteoro, elipse de la lluvia) se borran al
+instante (v0.9.19: antes el estado colgado dejaba el círculo pintado para siempre). Los
+efectos de control (stun/root/marca/slow) **respetan la hiperalmadura**: el Necromante y
+el dragón quedan excluidos (reciben el daño, no el control), como ya pasaba con congelado
+y aturdimiento. El HUD muestra un anillo de cooldown con la tecla **B** que avanza
+mientras el cd se recupera (v0.9.19: `ultCd` por fin decaía).
+
+| Clase | Ultimate | Cd | Efecto |
+|---|---|---|---|
+| **Guerrero** | **Torbellino** | 35 s | Giro de 1 s que golpea todo a ~130 px: ×1.3 del fuerte repartido en 3 ticks, el último aturde a los golpeados, cuenta como fuerte para shatter (×2 contra congelado/petrificado en el primer tick), i-frames durante todo el giro y knockback hacia afuera. **Visual (v0.9.20):** barrido horizontal con profundidad — la estela (arcos achatados) queda detrás y la espada extendida barre **por detrás y por delante del cuerpo** segun la fase del giro (oclusión real); el sprite gira sobre su eje vertical con el ancho acotado a un minimo (nunca linea plana de canto), la capa ondea y el torso se balancea |
+| **Paladín** | **Juicio divino** | 45 s | Canalización 0.4 s (v0.9.21: antes 0.8 s — la mitad de tiempo; anillo dorado creciente = telegrafía), nova sagrada r~200 por ×3 del fuerte, atontona 1.5 s a los no-muertos dóciles, purifica nubes de veneno y apaga nubes de fuego del radio, cura +10 |
+| **Pícaro** | **Manto de sombras** | 20 s | 3.5 s invisible: los enemigos lo ignoran (dejan de perseguir/atacar y deambulan); proyectiles y hazards siguen pegando; **se rompe al aterrizar el primer golpe** (v0.9.19: no al atacar — así el crit por la espalda alcanza a pagar antes de que la IA despierte); el Necromante y el dragón siguen cazando |
+| **Mago** | **Meteoro** | 50 s | Canalización **0.5 s** (v0.9.22: antes 1.0 s — el blanco se marca y la roca ya empieza a aparecer antes; el impacto total llega a los ~0.8 s) sobre el blanco de `aimTarget` (anillo en el suelo), roca que cae **en diagonal 45°** (~1.5× el diámetro del sol: r30 contra r20 — v0.9.19) en **0.3 s** (v0.9.21: la caída tarda la mitad, antes 0.6 s) con estela de fuego y explota r~150 por ×3 del fuerte **de fuego**: ×1.5 a no-muertos/vegetales, fractura térmica (derrite el hielo), detona nubes de veneno y calcina esporadores |
+| **Clérigo** | **Santuario** | 40 s | Canalización 0.5 s (v0.9.21: antes 1.0 s — la mitad de tiempo) y siembra **un círculo dorado con chispas resplandecientes** (r~170, **9 s** — v0.9.22: ×1.5 de duración, antes 6 s; v0.9.19: antes el degradado verdoso se leía como veneno; ahora chispas que orbitan y parpadean + destellos en cruz + nova dorada al sembrarse): regen **3/s** al jugador dentro (v0.9.21: antes ~1.5/s), desintoxica veneno/quemadura, purifica nubes que entran y **ralentiza ×0.8 a todos los no-jefe/no-dragón dentro** |
+| **Druida** | **Tirón de la tierra** | 30 s | Canalización 0.5 s (terremoto con **grietas que corren hacia el facing** — cono desde los pies, v0.9.19: antes era un estallido radial centrado — y enredaderas). **v0.9.22: el Tirón es una grieta lineal** — la tierra se abre en una **franja de ~550 px de largo × ~140 de ancho (±70) hacia el facing** (antes una gota radial ×2.5 de v0.9.21; fuera el anillo de espinas que crece); **v0.9.23: el corte echa ramas** — un árbol de subgrietas más pequeñas brota del tronco a medida que avanza y se bifurca en ramillas (solo visual; el alcance y el efecto no cambian): atrae hacia la druida a todos en la franja hasta ~55 px, **enraíza 1.2 s** (entra en aperturas +50 %), 12 de daño + slow 2 s. Más puntería (hay que apuntar con el facing), menos área radial |
+| **Explorador** | **Lluvia de flechas** | 40 s | 1.5 s: ~14 flechas caen sobre r~130 del blanco de `aimTarget` en 1.2 s (la primera cae clavada en el blanco), ~9.5 físicas cada una; los alcanzados quedan **marcados 3 s (+30 % de daño recibido)** con sello violeta. **Telegrafía (v0.9.19):** elipse violeta 20 % más grande de diámetro, que se borra al interrumpirse la salva |
+
+Mecánicas de combate nuevas que acompañan a los ultimates:
+
+- **Crit por la espalda (sólo Pícaro, sólo melee):** golpear a un enemigo cuyo `facing` se
+  aleja del jugador (`|Δx|>10`) paga **×4 a los comunes y ×3 a jefes/mini-jefes** (v0.9.23:
+  antes ×3 para todos — es un golpe de un solo blanco, así que pulsa más contra la
+  multitud; los jefes no se derriten tan rápido), y apila con la apertura (+50 %) y el riposte
+  (gana el mayor). El facing queda fijo durante el windup/ataque y mientras la IA está
+  suspendida (stagger/congelado/petrificado/enraizado), así que la jugada es colarse detrás
+  de un enemigo comprometido — el Manto da la ventana segura. Cue: número blanco agrandado
+  + crujido seco.
+- **Marca en enemigos (la lluvia del Explorador):** el enemigo marcado recibe **×1.3 de
+  daño de cualquier fuente** (capa propia y multiplicativa en `damageEnemy` y `abDamage`;
+  no es estado abierto) — simétrico a la marca del farol sobre el jugador. Cue: sello
+  violeta pulsante sobre el enemigo.
+- **Enraizado (`bindT`):** el Tirón de la druida aplica un nuevo **estado abierto** (igual
+  que congelado/petrificado: suspende la IA y paga +50 %). Un Death Knight enraizado no
+  puede mantener su guardia.
+- **`espeed(e)` (refactor interno):** un único helper centraliza la velocidad del enemigo
+  (`EDEF.speed × slow ×0.5 × lentitud sagrada ×0.8`), reemplazando 14 copias sueltas del
+  cálculo. Efecto de paso: **la araña ahora obedece el slow** (antes usaba `EDEF.speed`
+  crudo y lo ignoraba).
+
 ---
 
 ## 5. Progresión: gemas, niveles y mejoras (estilo Vampire Survivors)
@@ -205,8 +252,8 @@ más raros (los pesos suman 100):
 | Enemigo | Multiplicador | Prob. drop |
 |---|---|---|
 | Araña / esqueleto / fantasma / esporador | 1 | 50 % |
-| Demonio / lobo / jabalí / dríade / puma / mano del pantano / wight / farol | 2 | 60 % |
-| Orco / golem / catapulta / gárgola | 2-3 | 70 % |
+| Demonio / lobo / jabalí / dríade / puma / mano del pantano / wight / farol / ballestero | 2 | 60 % |
+| Orco / arquero orco / golem / catapulta / gárgola | 2-3 | 70 % |
 | Gorgona | 3 | 70 % |
 | Death Knight (mini) | 3 | 100 % |
 
@@ -299,10 +346,12 @@ permanecen donde ocurrió el golpe.
 | **Lobo Alfa** (mini) | 170 | 14 | Idem escala 1.4×; **al aullar a <50 %** invoca 2 lobos | bosque moribundo (x≈10200) |
 | **Golem de brasas** | 65 | 14 | Tanque lento de grietas incandescentes; su golpe aplica **quemadura** (2/s, 2.5 s) | páramo quemado (11700, 12700) |
 | **Orco** | 70 | 16 | **Orco-gorila** enorme y jorobado, brazos larguísimos y puños (sin arma): levanta los brazos (windup 0.5 s) y barridos; resistencia knockback 35 % | pantano-ciudadela |
+| **Arquero orco** | 44 | 8 culatazo · flecha 10 | **La muralla de la tribu**: conserva ~300 px y retrocede si te acercas; clava el arco **0.55 s** y suelta una salva de **2 flechas** (**pareables**; los i-frames del jugador comen la segunda); **lento de recarga** — la ventana para romper la línea; zerbazo con el arco de cerca | aldea / muralla (zona 7-8; trigger 18650) |
 | **Mano del pantano** | 34 | 10 | Escondida en el fango (apenas visible); al acercarte **arrebata**: root 0.8 s; tras agarrar se **retira** vulnerable | pantano sombrío (14900, 15800) |
 | **Gorgona** | 40 | 10 | Mantiene distancia; 2 serpientes teledirigidas; **mirada**: cono que petrifica 1 s | páramo quemado |
 | **Wight** | 42 | 12 | Cadáver en harapos; **robo de vida**: se cura el 60 % de lo que daña (rayo verde visible) | cementerio viejo (16250-17800) |
 | **Esqueleto** | 26 | 12 | Brota del suelo; lenta; mandoble telegrafiado 0.5 s | páramo quemado |
+| **Ballestero esqueleto** | 20 | 6 culatazo · saeta 9 | **Francotirador de hueso**: mantiene la distancia y desliza de costado; marca **0.45 s** y suelta una saeta rápida (**pareable** — vuelve al atacante); tras disparar **recarga 0.9 s clavado** (la ventana para cruzar); culatazo débil si lo acorralas. Frágil al contacto | cripta / páramo (zona 3-4; trigger 9800) |
 | **Portador de la lámpara** | 38 | 9 | Mantiene distancia con su farol; el burst lo **marca**: recibes +30 % de daño 3.5 s | aldea muerta (18650, 19050) |
 | **Catapulta muerta** | 55 | 12 (AoE 60) | **Artillería estática**: rocas en arco a un círculo rojo (telegraph 0.8 s); la roca es **pareable** en vuelo | gran muralla (20300, 21150) |
 | **Dragón** (mini) | **1280** (×4 en v0.9.7) | 18 cono fuego | **Grande y puntiagudo** (cuernos, púas de lomo y cola, dientes, alas con dedos); vuela z≈64; aliento cónico telegrafiado 0.7 s **con la cabeza inclinada hacia el suelo y el cono apuntando al piso** (v0.9.7) — el fuego (bola del windup y cono) **nace en la punta de la boca, sobre el primer diente y bajo el hocico, y sigue la inclinación de la cabeza** (v0.9.13); **hiperalmadura** durante aliento/cono/rasante: a3 y remates ya no cancelan el cono a mitad (v0.9.13: antes sí, y el cono "no siempre se dibujaba"); cola cuerpo a cuerpo (pareable); **rasante**: telegrafía 0.55 s (ruge), cruza la arena a 430 px/s a z≈14 quemando a su paso — contacto 16 dmg + **quemadura 2.5 s** (el salto la esquiva) y deja nubes de fuego (r 36, 2.2 s) tras de sí | cementerio (x≈16875) |
@@ -392,13 +441,13 @@ director a `(1.0+rnd(0,.9))/sm`:
 | 3100-4000 | Arañas, lobos; **3100/4000: Dríade** (sanadora) |
 | 3550-5100 | Arañas, demonios; **4500: Mini Araña madre** + arañas |
 | 5750-7600 | Demonios, lobos, fantasmas; **6200/7100: Puma de las sombras** |
-| 8150-9800 | Esqueletos, lobos, fantasmas; **8150/9800: Esporador** (nube al morir) |
+| 8150-9800 | Esqueletos, lobos, fantasmas; **8150/9800: Esporador** (nube al morir); **9800: Ballestero esqueleto** |
 | 10200 | **Mini: Lobo Alfa** + lobo; **10600: lobos extra** |
 | 11150-13250 | Esqueletos (rise), fantasmas, gorgonas, demonios; **11700/12700: Golem de brasas** |
 | 13750 | **Mini: Death Knight** + esqueletos |
 | 14500-15800 | Gorgonas, lobos, orcos; **14900/15800: Mano del pantano** |
 | 16250-17800 | **Wights**, orcos, **Mini: Dragón** (16875), fantasmas |
-| 18250-21550 | Demonios, orcos, fantasmas, lobos; **18650/19050: Portador de la lámpara**; **20300/21150: Catapulta muerta** |
+| 18250-21550 | Demonios, orcos, fantasmas, lobos; **18650: Portador de la lámpara + Arquero orco**; **19050: Portador de la lámpara**; **20300/21150: Catapulta muerta** |
 | 21550 | **Gárgolas ×2** + orco (última oleada antes de la arena) |
 | 22100 | Arena del Necromante (camLock 21700→fin; el jefe aparece en x≈23550) |
 
@@ -497,7 +546,8 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
 - Araña muere en 3 golpes básicos; orco en ~9; dragón en ~35 (o habilidades acumuladas).
 - Necromante 640 HP ≈ 45-70 s de fight con parries y habilidades.
 - Los 10 enemigos de zona (v0.8) escalan 24→65 HP con altibajos; la embestida del jabalí, la
-  roca de la catapulta y las descargas de la gárgola son **pareables**, y todo telegrafía:
+  roca de la catapulta, las descargas de la gárgola, la saeta del ballestero esqueleto y las
+  flechas del arquero orco son **pareables** (vuelven al atacante), y todo telegrafía:
   nadie rompe el pilar de combate justo. El **marcado** (+30 % de daño recibido) hace que
   las oleadas de la aldea castigan ignorar al farol; el **root** de la mano del pantano
   premia matarla antes de acercarte.
@@ -805,3 +855,81 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   PRINCIPAL», 320×44 con marco dorado; hit-test `G.pauseBtn` en el handler de clic que ya
   existía para las cartas). Suite headless verde con 7 aserciones nuevas (R desde
   muerte/victoria, ENTER, escenario de goTitle, conservación de clase, botón de pausa).
+- **v0.9.18** — **Un ultimate por clase (tecla B)** (§4.7). Siete ultimates dedicados,
+  disponibles desde el arranque, con cd fijo por clase y escalando con Filo: **Torbellino**
+  (Guerrero: giro de 1 s con i-frames, ×1.3 del fuerte en 3 ticks + stagger), **Juicio
+  divino** (Paladín: nova sagrada r200 ×3, atontona no-muertos dóciles, purifica nubes,
+  cura +10), **Manto de sombras** (Pícaro: 3.5 s invisible, se rompe al atacar), **Meteoro**
+  (Mago: roca r150 ×3 de fuego, derrite el hielo y detona veneno), **Santuario** (Clérigo:
+  suelo sagrado r170 por 6 s, cura/desintoxica/ralentiza ×0.8), **Tirón de la tierra**
+  (Druida: atrae r220 + **enraíza 1.2 s** —nuevo estado abierto— + slow) y **Lluvia de
+  flechas** (Explorador: ~14 flechas que **marcan 3 s, +30 % de daño recibido**). Los
+  efectos de control respetan la hiperalmadura (Necromante/dragón reciben el daño, no el
+  control). Llega con un paquete de mecánicas de combate nuevas: **crit por la espalda**
+  (melee del Pícaro ×2 cuando el enemigo mira hacia otro lado, apila con la apertura),
+  **marca en enemigos** (×1.3 de toda fuente, sello violeta), `bindT` como estado abierto
+  (un DK enraizado no guarda) y el helper **`espeed(e)`** que centraliza la velocidad del
+  enemigo — de paso, la araña ahora obedece el slow. Cada ultimate trae su paquete
+  VFX/SFX propio y un rótulo corto al lanzar (en la línea de `¡PARRY!`). Suite headless
+  verde con 68 aserciones nuevas (framework + los 7 ultimates + espalda + marca + enraizado
+  + humos de dibujo).
+- **v0.9.19** — **Ajustes de playtest de los ultimates** (§4.7), los siete pedidos tras la
+  primera prueba completa: (1) el anillo de cooldown del HUD **por fin avanza** — `ultCd`
+  no decaía y el ultimate nunca podía relanzarse; (2) el **Torbellino es un barrido
+  horizontal**: el sprite gira sobre sus pies (eje vertical, `scaleX` = coseno del giro)
+  con la espada extendida que barre el suelo en elipse con perspectiva, y la estela son
+  arcos achatados (antes era un anillo vertical abstracto); (3) el **Manto cae con el
+  primer golpe que aterriza**, no al atacar — el crit por la espalda alcanza a pagar antes
+  de que la IA despierte y el enemigo gire; (4) el **Meteoro cae en diagonal 45°** y la
+  roca es ~1.5× el diámetro del sol (r30 contra r20); (5) el **Santuario es un círculo dorado
+  con chispas resplandecientes** (orbitan, parpadean y hay destellos en cruz) + nova dorada
+  al sembrarse — el degradado verdoso anterior se leía como veneno; (6) las **grietas del
+  Tirón corren hacia el facing** de la druida (cono desde los pies), ya no son un estallido
+  radial centrado; (7) la **elipse violeta de la Lluvia es 20 % más grande** y desaparece
+  al interrumpirse la salva — el guard de las telegrafías exige estado `'ult'` (antes, un
+  golpe que cancelara la canalización dejaba el círculo colgado para siempre). Suite
+  headless verde: 80 aserciones (9 nuevas — cd que tickea y se relanza, dirección de las
+  grietas, humos de dibujo de los visuales reescritos — y el bloque del manto reescrito).
+- **v0.9.20** — **Torbellino con profundidad** (ajuste de playtest): fuera la elipse del
+  suelo (se leía como un círculo pintado); la espada extendida ahora barre **por detrás y
+  por delante del cuerpo** segun la fase del giro (pasada atras/delantera en `drawPlayer` +
+  helper nuevo `drawWhirlSword`), de modo que la hoja da la vuelta real al guerrero; el giro
+  del sprite sobre su eje vertical acota el ancho a un minimo (42 %) para que el cuerpo
+  nunca sea una linea plana de canto; la capa ondea mas y el torso se balancea con el giro.
+  Sin cambios de jugabilidad. Suite verde (80 aserciones).
+- **v0.9.21** — **Ajustes de balance de los ultimates** (§4.7), cinco pedidos de la tanda
+  de playtest: (1) el **Juicio divino del Paladín** canaliza la mitad — 0.8 s → **0.4 s**
+  (el anillo dorado de telegrafía crece ahora en la mitad de tiempo); (2) el **crit por la
+  espalda del Pícaro** sube de ×2 a **×3** (apilando con la apertura da ×4.5); (3) la
+  **caída del Meteoro del Mago** tarda la mitad — 0.6 s → **0.3 s** (el impacto llega a
+  los ~1.3 s en vez de 1.6 s; el anillo de telegrafía se reescala al nuevo tiempo); (4) el
+  **Santuario del Clérigo** canaliza la mitad (1.0 s → **0.5 s**) y su regeneración sube de
+  ~1.5/s a **3 hp/s**; (5) el **Tirón de la tierra del Druida** alarga su alcance **×2.5
+  hacia el facing** — una gota de ~550 px al frente y 220 a los lados/atrás (antes un
+  círculo r220); las grietas y el tirón/enraizado/daño siguen el mismo eje frontal. Suite
+  headless verde: 89 aserciones (9 nuevas — tiempos de Juicio/Meteoro/Santuario, la curación
+  de 3 hp/s y el alcance direccional del Tirón).
+- **v0.9.22** — **Dos francotiradores novos al bestiario** (§6) y ajustes de ultimates (§4.7),
+  segunda tanda de feedback de playtest: (1) **Ballestero esqueleto** — francotirador de hueso
+  que mantiene la distancia, marca **0.45 s** y suelta una saeta rápida (**pareable** — vuelve al
+  atacante); tras disparar queda **0.9 s recargando clavado** (la ventana para cruzar) y culatacea
+  débil si lo acorralas. Estrena en la cripta (trigger 9800 + pool ambiental de las zonas 3-4);
+  (2) **Arquero orco** — la muralla de la tribu: conserva ~300 px, clava el arco **0.55 s** y
+  suelta una salva de **2 flechas** (pareables; los i-frames del jugador comen la segunda). Lento
+  de recarga — la ventana para romper la línea (trigger 18650 + pool de las zonas 7-8). Ambos son
+  frágiles al contacto y telegrafían todo: refuerzan el pilar «nadie rompe el combate justo» y su
+  saeta/flechas se suman a la lista de proyectiles **pareables** (§12). Ultimates: el **Meteoro**
+  del Mago canaliza ahora **0.5 s** (antes 1.0 — la roca aparece antes, impacto a ~0.8 s); el
+  **Santuario** del Clérigo dura **9 s** (×1.5, antes 6 s); el **Tirón de la tierra** del Druida es
+  una **grieta lineal** hacia el facing (franja ~550×140) en vez de la gota radial, y fuera el
+  anillo de espinas que crece. Suite headless verde: **16 aserciones nuevas** (IA de
+  ballestero/arquero, saeta y flecha pareables que vuelven al atacante, dibujo en todos sus
+  estados; tests de tiempos de Meteoro y Tirón actualizados).
+- **v0.9.23** — **El crit por la espalda del Pícaro pulsa según el blanco** (§4.7): comunes
+  **×4**, jefes y mini-jefes **×3** (antes ×3 para todos) — es un golpe de un solo blanco,
+  así que paga más contra la multitud y los jefes no se derriten tan rápido (apilando con la
+  apertura: ×6 en comunes). La **grieta del Tirón del Druida echa ramas** (solo visual): un
+  árbol de subgrietas más pequeñas brota del corte principal a medida que avanza y se
+  bifurca en ramillas — el alcance y el efecto de la franja no cambian. Suite headless verde:
+  **3 aserciones nuevas** (espalda ×4 común / ×3 mini-jefe / ×3 jefe final) y las de ×3
+  reescritas a ×4.

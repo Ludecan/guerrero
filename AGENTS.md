@@ -8,6 +8,10 @@ A medieval side-scrolling slash-'em-up / beat-'em-up with *Vampire Survivors*-st
 
 This AGENTS.md file is kept intentionally lean. Avoid cluttering with instructions and use progressive disclosure when context starts to grow.
 
+## Design principles
+
+- **The world teaches rules, and rewards decoding them:** games get fun when the player must figure out a world that proposes unknown rules and pays out for their decisions and actions. Enemy behaviors should complement each other within a zone and expose exploitable openings; player abilities should interact with those rules. When designing an enemy or mechanic, ask: what rule does it teach, and what is the reward for discovering and exploiting it?
+
 ## Code map
 
 The `codemap` skill gives a live outline of the code of this project: folders, modules, classes and methods, each with a one-line description. Use it to see what exists and where it lives before you search or read files, and to decide where new code belongs.

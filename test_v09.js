@@ -8,16 +8,20 @@ globalThis.innerWidth=1920;globalThis.innerHeight=1080;
 globalThis.__raf=null;
 globalThis.requestAnimationFrame=cb=>{globalThis.__raf=cb};
 globalThis.addEventListener=()=>{};
+globalThis.__cc={gradR:0,gradL:0,shadow:0,drawImage:0};
 const __ctxStub=new Proxy({},{
   get(t,k){return(...a)=>{
-    if(k==='createLinearGradient'||k==='createRadialGradient')return{addColorStop(){}};
+    if(k==='createLinearGradient'){__cc.gradL++;return{addColorStop(){}}}
+    if(k==='createRadialGradient'){__cc.gradR++;return{addColorStop(){}}}
     if(k==='measureText')return{width:0};
+    if(k==='drawImage')__cc.drawImage++;
     return undefined}},
-  set(){return true}
+  set(t,k,v){if(k==='shadowBlur'&&v)__cc.shadow++;return true}
 });
 const __cv={getContext:()=>__ctxStub,style:{},width:0,height:0,
   addEventListener:()=>{},getBoundingClientRect:()=>({left:0,top:0,width:960,height:540})};
-globalThis.document={getElementById:()=>__cv,addEventListener:()=>{}};
+globalThis.document={getElementById:()=>__cv,addEventListener:()=>{},
+  createElement:()=>({width:0,height:0,getContext:()=>__ctxStub})};
 `;
 
 const tests=`
@@ -451,7 +455,7 @@ console.log('== v0.9.12: la nube de veneno del esporador ==');
   const s=addEnemy('spore',G.p.x+100,G.p.y);
   killEnemy(s);
   const c=G.clouds[G.clouds.length-1];
-  ok(c.warn===.675,'el veneno tarda 35% más en aparecer (warn .5 → .675)');
+  ok(c.warn===.81,'el veneno tarda 20 % más en aparecer tras el ajuste v0.9.17 (warn .675 → .81)');
   ok(c.life===3.75&&c.max===3.75,'la nube dura 25% menos (5 → 3.75)');
   ok(c.r===77.5,'la nube es 25% más ancha (62 → 77.5)');
 }
@@ -547,6 +551,739 @@ console.log('== v0.9.15: R vuelve al menú y botón de pausa ==');
   ok(G.pauseBtn&&G.pauseBtn.w>0&&G.pauseBtn.h>0,'la pausa pinta el botón de menú (G.pauseBtn)');
   goTitle();
   ok(G.state==='title','goTitle desde la pausa → menú');
+}
+
+console.log('\\n== Fixes post-v0.9.16: clamp, pfire, paletas, compactación, glows ==');
+{
+  /* knockback sobre congelado/petrificado no debe sacar del mundo (el clamp vivía
+     después de un continue que los suspendía) */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',12,400);
+  e.frozen=2;e.kx=-400;
+  for(let i=0;i<60;i++)updateEnemies(1/60);
+  ok(e.x>=10,'congelado con knockback se queda dentro del mundo (x='+e.x.toFixed(1)+')');
+  const e2=addEnemy('orc',LEVEL_W-12,400);
+  e2.petT=1.5;e2.kx=400;
+  for(let i=0;i<60;i++)updateEnemies(1/60);
+  ok(e2.x<=LEVEL_W-10,'petrificado con knockback se queda dentro del mundo');
+}
+{
+  /* el rastro del pfire nace en update, no en draw: en pausa no debe acumular partículas */
+  G.clsIdx=0;resetGame();G.state='play';
+  G.proj.push({x:500,y:400,z:0,vx:0,vy:0,vz:0,r:10,dmg:0,type:'pfire',friendly:0,life:5});
+  G.state='pause';
+  const n0=G.parts.length;
+  for(let i=0;i<30;i++)draw();
+  ok(G.parts.length===n0,'el pfire no emite partículas durante la pausa');
+  G.state='play';
+  for(let i=0;i<60;i++)updateProj(1/60);
+  ok(G.parts.length>n0,'el pfire sí emite partículas en juego');
+}
+{
+  /* palAt cacheado: mismos colores que el blend original, consistente entre llamadas */
+  const z0=ZONES[0],z1=ZONES[1];
+  ok(palAt(100).sky0===z0.sky0,'palAt dentro de zona devuelve el color de zona');
+  const b=palAt(z1.x0);
+  ok(b.sky0!==z0.sky0&&b.sky0!==z1.sky0,'palAt en la frontera mezcla ambas zonas');
+  ok(hexc(palAt(z1.x0-299).sky0)[0]===hexc(z0.sky0)[0],'palAt cuantiza el blend sin saltos de color');
+  const p1=palAt(2399),p2=palAt(2399);
+  ok(p1.sky0===p2.sky0&&p1.tuft===p2.tuft,'palAt es consistente entre llamadas');
+}
+{
+  /* compactación in-place de partes: recorte a 350 y orden preservado */
+  G.clsIdx=0;resetGame();
+  G.parts.length=0;
+  for(let i=0;i<400;i++)G.parts.push({i:i,x:0,y:0,vx:0,vy:0,g:0,life:1,max:1,c:'#fff',s:1});
+  updateParts(1/60);
+  ok(G.parts.length===350,'updateParts recorta a 350 (tiene '+G.parts.length+')');
+  ok(G.parts[0].i===50,'el recorte conserva las más nuevas');
+  for(let i=0;i<G.parts.length;i++)if(i%2)G.parts[i].life=0;
+  updateParts(1/60);
+  ok(G.parts.length===175,'updateParts compacta en el lugar');
+  ok(G.parts[0].i===50&&G.parts[1].i===52,'orden preservado al compactar');
+}
+{
+  /* el resto de colecciones compacta sin perder orden */
+  G.clsIdx=0;resetGame();
+  G.gems.length=0;
+  for(let i=0;i<8;i++)G.gems.push({tag:i,x:G.p.x+300,y:400,vx:0,vy:0,tier:0,val:1,bob:0,life:1});
+  G.gems[1].life=0;G.gems[3].life=0;G.gems[5].life=0;G.gems[7].life=0;
+  updateGems(1/60);
+  ok(G.gems.length===4&&G.gems[0].tag===0&&G.gems[1].tag===2,'gemas: compacta y conserva orden');
+  G.proj.length=0;
+  for(let i=0;i<6;i++)G.proj.push({tag:i,x:G.p.x+100,y:400,z:0,vx:0,vy:0,vz:0,r:5,dmg:0,type:'fire',friendly:0,life:1});
+  G.proj[1].life=0;G.proj[4].life=0;
+  updateProj(1/60);
+  ok(G.proj.length===4&&G.proj[0].tag===0&&G.proj[3].tag===5,'proyectiles: compacta y conserva orden');
+  G.clouds.length=0;
+  for(let i=0;i<4;i++)G.clouds.push({tag:i,x:G.p.x+300,y:400,r:40,type:'poison',life:1,max:1,t:0,warn:0,track:0,dmg:0,tick:9});
+  G.clouds[0].life=0;G.clouds[2].life=0;
+  updateClouds(1/60);
+  ok(G.clouds.length===2&&G.clouds[0].tag===1&&G.clouds[1].tag===3,'nubes: compacta y conserva orden');
+  G.pickups.length=0;
+  for(let i=0;i<4;i++)G.pickups.push({tag:i,x:G.p.x+300,y:400,type:'hp',bob:0,gone:false});
+  G.pickups[1].gone=true;G.pickups[3].gone=true;
+  updatePickups(1/60);
+  ok(G.pickups.length===2&&G.pickups[0].tag===0&&G.pickups[1].tag===2,'pickups: compacta y conserva orden');
+}
+{
+  /* el clima de luciérnagas respeta su cap con el contador incremental */
+  G.clsIdx=0;resetGame();
+  G.weather={type:'fireflies',t:1,dur:1e9};G.wparts.length=0;
+  let fly=0;
+  for(let i=0;i<600;i++){updateWeather(1/60);
+    fly=G.wparts.filter(p=>p.k==='fly').length;
+    if(fly>27)break}
+  ok(fly>0&&fly<=27,'luciérnagas: cap respetado ('+fly+')');
+}
+{
+  /* en régimen estable el dibujo caliente no crea gradientes ni shadowBlur por frame */
+  G.clsIdx=0;resetGame();G.state='bench';
+  addEnemy('orc',G.p.x+150,400);addEnemy('demon',G.p.x-150,420);
+  G.weather={type:'embers',t:3,dur:1e9};
+  for(let i=0;i<60;i++)G.wparts.push({k:'ember',x:rnd(0,W),y:rnd(0,H),vx:0,vy:0,life:9,max:9,s:2,ph:0,c:'#f80'});
+  for(let i=0;i<10;i++)G.gems.push({x:G.p.x+200+i*10,y:400,vx:0,vy:0,tier:i%5,val:1,bob:0,life:9});
+  for(let i=0;i<20;i++)draw(); /* warm-up: construye los sprites cacheados */
+  __cc.gradR=0;__cc.gradL=0;__cc.shadow=0;__cc.drawImage=0;
+  for(let i=0;i<60;i++)draw();
+  ok(__cc.gradR/60<40,'gradientes radiales por frame en régimen: '+(__cc.gradR/60).toFixed(1));
+  ok(__cc.shadow===0,'sin shadowBlur por frame con orc y demonio: '+__cc.shadow);
+  ok(__cc.drawImage>0,'los glows se blitean con drawImage ('+__cc.drawImage+')');
+}
+
+console.log('== v0.9.17 ajustes: parry universal · mirada devuelta · veneno no letal ==');
+{
+  G.clsIdx=0;resetGame();
+  G.p.state='hurt';G.p.t=0;G.p.parryCd=0;
+  pressed.parry=true;updatePlayer(.016);delete pressed.parry;
+  ok(G.p.state==='parry'&&G.p.parryT>0,'el parry cancela el hit-stun (cubrirse es la prioridad)');
+  startAttack('a1');G.p.parryCd=0;
+  pressed.parry=true;updatePlayer(.016);delete pressed.parry;
+  ok(G.p.state==='parry','el parry cancela un ataque en curso');
+  G.p.petT=.5;G.p.state='petrified';G.p.parryCd=0;
+  pressed.parry=true;updatePlayer(.016);delete pressed.parry;
+  ok(G.p.state==='petrified','petrificado no puede parry');
+}
+{
+  G.clsIdx=0;resetGame();
+  const g=addEnemy('gorgon',G.p.x+120,G.p.y);
+  const o=addEnemy('orc',G.p.x+180,G.p.y);
+  G.p.facing=1;G.p.parryT=.2;
+  const pr={x:G.p.x+20,y:G.p.y,z:20,vx:-100,vy:0,r:7,dmg:10,type:'snake',life:4,src:g};
+  deflect(pr);
+  ok(pr.life===0,'la serpiente pareada se consume (ya no se devuelve)');
+  ok(o.petT>0,'el cono petrifica lo que hay enfrente');
+  ok(g.petT>0,'el cono petrifica incluso a la propia gorgona (mirada devuelta)');
+}
+{
+  G.clsIdx=0;resetGame();
+  G.p.hp=3;G.p.poison=2;G.p.poisonTick=0;
+  updatePlayer(.016);
+  ok(G.p.hp===1&&G.p.state!=='dead','el veneno baja hasta 1 HP pero no mata');
+  G.p.poisonTick=0;
+  updatePlayer(.016);
+  ok(G.p.hp===1,'a 1 HP el tick de veneno no hace nada');
+}
+
+console.log('== v0.9.17 elementales: vegetales · esporador calcinado · fractura · sagrado · números ==');
+{
+  /* fuego ×1.5 contra vegetales (dríade, esporador) */
+  G.clsIdx=0;resetGame();
+  const d=addEnemy('dryad',G.p.x+100,G.p.y);
+  const hp0=d.hp;
+  abDamage(d,10,0,1);
+  ok(Math.abs((hp0-d.hp)-15)<.01,'el fuego hace ×1.5 a la dríade (vegetal)');
+}
+{
+  /* esporador muerto por fuego: calcinado, sin nube; a melee sí le suelta */
+  G.clsIdx=0;resetGame();
+  const s1=addEnemy('spore',G.p.x+100,G.p.y);
+  abDamage(s1,999,0,1);
+  ok(G.clouds.length===0,'el esporador muerto por fuego no suelta nube (carga calcinada)');
+  const s2=addEnemy('spore',G.p.x+100,G.p.y);
+  abDamage(s2,999,0,0);
+  ok(G.clouds.length===1&&G.clouds[0].type==='poison','el esporador muerto a melee sí suelta nube');
+}
+{
+  /* fractura térmica: fuego ×1.5 contra congelado y derrite el hielo */
+  G.clsIdx=0;resetGame();
+  const o=addEnemy('orc',G.p.x+100,G.p.y);o.frozen=2;
+  const hp0=o.hp;
+  abDamage(o,10,0,1);
+  ok(Math.abs((hp0-o.hp)-22.5)<.01,'congelado + fuego = apertura ×1.5 y elemental ×1.5 (22.5)');
+  ok(o.frozen===0,'el fuego derrite el hielo (fractura térmica)');
+  const dk=addEnemy('deathknight',G.p.x+120,G.p.y);dk.frozen=2;
+  const dh0=dk.hp;
+  abDamage(dk,10,0,1);
+  ok(Math.abs((dh0-dk.hp)-22.5)<.01,"los bonos elementales no apilan: no-muerto + térmica = ×1.5 (se toma el mayor)");
+}
+{
+  /* el hielo apaga las nubes de fuego del dragón */
+  G.clsIdx=0;resetGame();
+  G.p.ab.ice=1;G.abT.ice=0;G.p.facing=1;
+  G.clouds.push({x:G.p.x+120,y:G.p.y,r:36,type:'fire',life:2.2,max:2.2,t:0,warn:0,track:0,dmg:6,tick:0});
+  updateAbilities(.016);
+  ok(G.clouds.length===0,'el hielo apaga la nube de fuego (vapor)');
+}
+{
+  /* sagrado: atontona dóciles, al DK no, y purifica nubes de veneno */
+  G.clsIdx=0;resetGame();
+  const sk=addEnemy('skeleton',G.p.x+100,G.p.y);
+  strikeAt(sk,5);
+  ok(sk.state==='stagger'&&sk.t<=.71,'el sagrado atontona al esqueleto (0.7 s)');
+  const dk=addEnemy('deathknight',G.p.x+150,G.p.y);
+  strikeAt(dk,5);
+  ok(dk.state!=='stagger',"el sagrado no atontona al Death Knight");
+  G.clouds.push({x:G.p.x+100,y:G.p.y,r:77.5,type:'poison',life:3,max:3,t:0,warn:0,track:0,dmg:6,tick:0});
+  const o2=addEnemy('orc',G.p.x+110,G.p.y);
+  strikeAt(o2,5);
+  ok(G.clouds.length===0,'el sagrado purifica la nube de veneno cercana (sin explosión)');
+}
+{
+  /* cue pedido: el daño bonus explota como número dorado agrandado */
+  G.clsIdx=0;resetGame();
+  const o=addEnemy('orc',G.p.x+40,G.p.y);
+  damageEnemy(o,10,100,{shake:0});
+  ok(G.texts[G.texts.length-1].size===1,'golpe normal: número del tamaño de siempre');
+  o.state='stagger';
+  damageEnemy(o,10,100,{shake:0});
+  const t=G.texts[G.texts.length-1];
+  ok(t.size>1&&t.c==='#ffd76a','golpe en apertura: número dorado agrandado');
+}
+
+console.log('== v0.9.18 framework + torbellino ==');
+{
+  ok(KEYMAP.KeyB==='ult','la tecla B esta mapeada a ult');
+}
+{
+  G.clsIdx=0;resetGame();
+  ok(G.p.ultCd===0,'resetGame deja el ultimate listo');
+  castUlt(G.p);
+  ok(G.p.ultCd===35,'el torbellino arranca con cd de 35 s');
+  ok(G.p.state==='ult'&&G.p.ult==='whirl','el guerrero entra en estado ult (whirl)');
+  castUlt(G.p);
+  ok(G.p.ultCd===35&&G.p.ult==='whirl','con cd activo no se relanza');
+}
+{
+  /* los 3 ticks suman ~1.3x del fuerte (26 x 1.3 = 33.8) y el ultimo aturde */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  const hp0=e.hp;
+  for(let i=0;i<75;i++)updatePlayer(.016);
+  ok(Math.abs((hp0-e.hp)-33.8)<.5,'los 3 ticks del torbellino suman ~1.3x el fuerte (hp='+e.hp.toFixed(1)+')');
+  ok(e.state==='stagger'&&e.t>1,'el ultimo tick aturde a los golpeados');
+  ok(G.p.state==='idle','al terminar el giro el jugador vuelve a idle');
+}
+{
+  /* shatter en el primer tick contra congelado: x2 en ese tick y quiebra la congelacion */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);
+  const e=addEnemy('orc',G.p.x+40,G.p.y);e.frozen=2;
+  const hp0=e.hp;
+  for(let i=0;i<10;i++)updatePlayer(.016);
+  ok(e.frozen===0,'el primer tick rompe el hielo (shatter)');
+  ok(Math.abs((hp0-e.hp)-22.5)<.5,'el tick que shatterea hace x2 (hp='+e.hp.toFixed(1)+')');
+}
+{
+  /* i-frames durante el giro: el dano directo no pasa */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);
+  updatePlayer(.016);
+  const hp0=G.p.hp;
+  hurtPlayer(20,G.p.x+50);
+  ok(G.p.hp===hp0,'los i-frames del torbellino negan el dano directo');
+}
+
+console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
+{
+  G.clsIdx=2;resetGame();
+  ok(G.p.cls.id==='thief','clsIdx 2 es el pirico');
+  castUlt(G.p);
+  ok(G.p.veil===3.5&&G.p.ultCd===20,'el manto da 3.5 s de invisibilidad con cd de 20 s');
+  ok(G.p.state==='idle','el manto no bloquea el estado (se puede actuar)');
+}
+{
+  /* v0.9.19: el manto NO se rompe al atacar ni con el dash — cae con el primer
+     golpe que aterriza (asi el crit por la espalda alcanza a pagar) */
+  G.clsIdx=2;resetGame();
+  castUlt(G.p);
+  startDash();
+  ok(G.p.veil===3.5,'el dash no rompe el manto');
+  G.p.state='idle';
+  startAttack('a1');
+  ok(G.p.veil===3.5,'atacar no rompe el manto (aun no ha golpeado nada)');
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(G.p.veil===0,'el primer golpe que aterriza si rompe el manto');
+}
+{
+  /* la jugada completa del pirico: velado, por la espalda — el crit x4 paga
+     y el manto cae justo al aterrizar (los enemigos giran despues del golpe) */
+  G.clsIdx=2;resetGame();
+  castUlt(G.p);
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=1; /* el jugador esta a la izquierda del orco: el orco le da la espalda */
+  e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-32)<.01,'velado + espalda: el crit x4 paga a un comun (hp='+e.hp.toFixed(1)+')');
+  ok(G.p.veil===0,'el manto cae al aterrizar el crit');
+}
+{
+  /* velado: los enemigos lo ignoran — el orco no se acerca ni ataca */
+  G.clsIdx=2;resetGame();
+  castUlt(G.p);
+  const e=addEnemy('orc',G.p.x+60,G.p.y);
+  const x0=e.x;
+  e.atkCd=0;
+  for(let i=0;i<30;i++)updateEnemies(.016);
+  ok(e.x>x0-20,'el orco velado no cierra distancia (IA suspendida, solo deambula)');
+  ok(e.state==='walk','el orco velado no ataca (seguia en walk)');
+}
+{
+  /* espalda: enemigo mirando para el lado opuesto recibe x4, numero blanco agrandado */
+  G.clsIdx=2;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=1; /* el jugador esta a la izquierda del orco: el orco le da la espalda */
+  e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-32)<.01,'golpear la espalda del pirico hace x4 a un comun (hp='+e.hp.toFixed(1)+')');
+  const t=G.texts[G.texts.length-1];
+  ok(t.size>1&&t.c==='#fff','el crit sale como numero blanco agrandado');
+}
+{
+  /* enemigo mirando al jugador: dano normal, sin crit */
+  G.clsIdx=2;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=-1;e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-8)<.01,'de frente no hay crit (dano normal)');
+}
+{
+  /* el crit es del pirico: el guerrero a la espalda no crita */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=1;e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-8)<.01,'el guerrero no tiene crit por la espalda');
+}
+{
+  /* espalda + apertura apilan (capas propias): x4 x x1.5 = x6 */
+  G.clsIdx=2;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  e.facing=1;e.state='stagger';e.t=1;e.hp=70;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((70-e.hp)-48)<.01,'espalda (x4) + apertura (x1.5) = x6');
+}
+{
+  /* v0.9.23: el crit por la espalda pulsa segun el blanco — comunes x4, jefes y
+     mini-jefes x3 (es single-target: paga mas contra la multitud, pero los jefes
+     no se derriten tan rapido). Cada blanco se aísla limpiando G.enemies. */
+  G.clsIdx=2;resetGame();
+  const hit=e=>{G.enemies.length=0;G.enemies.push(e);
+    G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();playerHits(ATTACKS.a1)};
+  const c=addEnemy('orc',G.p.x+40,G.p.y);c.facing=1;c.hp=999;c.maxhp=999;
+  hit(c);
+  ok(Math.abs((999-c.hp)-32)<.01,'espalda a un comun: x4 (8x4=32)');
+  const m=addEnemy('orc',G.p.x+40,G.p.y);m.facing=1;m.hp=999;m.maxhp=999;m.mini=true;
+  hit(m);
+  ok(Math.abs((999-m.hp)-24)<.01,'espalda a un mini-jefe: x3 (8x3=24)');
+  const b=addEnemy('boss',G.p.x+40,G.p.y);b.facing=1;b.hp=99999;b.maxhp=99999;
+  hit(b);
+  ok(Math.abs((99999-b.hp)-24)<.01,'espalda al jefe final: x3 (8x3=24)');
+}
+
+console.log('== v0.9.18 clerigo: santuario + espeed ==');
+{
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+100,G.p.y);
+  const base=EDEF.orc.speed;
+  ok(espeed(e)===base,'espeed sin modificadores = velocidad base');
+  e.slow=2;
+  ok(Math.abs(espeed(e)-base*.5)<.01,'el slow corta a la mitad (x0.5)');
+  e.slow=0;e.sanctT=1;
+  ok(Math.abs(espeed(e)-base*.8)<.01,'el santuario ralentiza x0.8');
+  e.slow=2;
+  ok(Math.abs(espeed(e)-base*.4)<.01,'slow + santuario apilan (x0.4)');
+}
+{
+  G.clsIdx=4;resetGame();
+  ok(G.p.cls.id==='cleric','clsIdx 4 es el clerigo');
+  castUlt(G.p);
+  ok(G.p.state==='ult'&&G.p.ult==='sanctuary','el clerigo canaliza el santuario');
+  ok(G.sanct===null,'durante la canalizacion el santuario aun no esta sembrado');
+  for(let i=0;i<70;i++)updatePlayer(.016);
+  ok(G.sanct&&G.sanct.r===170&&Math.abs(G.sanct.t-9)<.1,'la canalizacion de 0.5 s siembra el santuario r170 por 9 s');
+}
+{
+  G.clsIdx=4;resetGame();
+  G.p.poison=3;G.p.hp=50;
+  G.sanct={x:G.p.x,y:G.p.y,r:170,t:6,max:6};
+  const e=addEnemy('orc',G.p.x+40,G.p.y);
+  updateSanct(.016);
+  ok(e.sanctT>0,'los enemigos de dentro reciben sanctT');
+  ok(Math.abs(espeed(e)-EDEF.orc.speed*.8)<.01,'su velocidad baja x0.8');
+  ok(G.p.poison===0,'el santuario desintoxica al jugador de dentro');
+  G.clouds.push({x:G.p.x+20,y:G.p.y,r:40,type:'poison',life:2,max:2,t:0,warn:0,track:0,dmg:6,tick:0});
+  updateSanct(.016);
+  ok(G.clouds.length===0,'el santuario purifica las nubes que entran');
+  for(let i=0;i<70;i++)updateSanct(.016);
+  ok(G.p.hp>50,'el santuario cura dentro (regen rapida)');
+}
+
+console.log('== v0.9.18 paladin: juicio divino ==');
+{
+  G.clsIdx=1;resetGame();
+  ok(G.p.cls.id==='paladin','clsIdx 1 es el paladin');
+  castUlt(G.p);
+  ok(G.p.state==='ult'&&G.p.ult==='judgment','el paladin canaliza el juicio');
+  const sk=addEnemy('skeleton',G.p.x+60,G.p.y);sk.hp=999;sk.maxhp=999;
+  const hp0=sk.hp;
+  for(let i=0;i<55;i++)updatePlayer(.016);
+  ok(Math.abs((hp0-sk.hp)-72)<.5,'el juicio hace x3 el fuerte (24x3=72) a los de r200');
+  ok(sk.state==='stagger'&&sk.t>1.4,'el juicio atontona 1.5 s a los no-muertos dociles');
+}
+{
+  G.clsIdx=1;resetGame();
+  castUlt(G.p);
+  const dk=addEnemy('deathknight',G.p.x+60,G.p.y);dk.hp=999;dk.maxhp=999;
+  const hp0=dk.hp;
+  for(let i=0;i<55;i++)updatePlayer(.016);
+  ok(dk.hp<hp0,'el DK recibe el dano del juicio (abDamage ignora su guardia)');
+  ok(dk.state!=='stagger','el juicio no atontona al DK (no es no-muerto docil)');
+}
+{
+  G.clsIdx=1;resetGame();
+  G.p.hp=50;
+  castUlt(G.p);
+  G.clouds.push({x:G.p.x+30,y:G.p.y,r:40,type:'poison',life:2,max:2,t:0,warn:0,track:0,dmg:6,tick:0});
+  G.clouds.push({x:G.p.x+30,y:G.p.y,r:40,type:'fire',life:2,max:2,t:0,warn:0,track:0,dmg:6,tick:0});
+  for(let i=0;i<55;i++)updatePlayer(.016);
+  ok(G.p.hp===60,'el juicio cura +10');
+  ok(G.clouds.length===0,'el juicio purifica veneno y apaga fuego');
+}
+console.log('== v0.9.18 mago: meteoro ==');
+{
+  G.clsIdx=3;resetGame();
+  ok(G.p.cls.id==='mage','clsIdx 3 es el mago');
+  const e=addEnemy('orc',G.p.x+150,G.p.y);e.frozen=2;e.hp=999;e.maxhp=999;
+  const hp0=e.hp;
+  castUlt(G.p);
+  for(let i=0;i<110;i++)updatePlayer(.016);
+  ok(e.frozen===0,'el meteoro derrite el hielo (fractura termica)');
+  ok(Math.abs((hp0-e.hp)-78*2.25)<1,'congelado + meteoro = apertura x1.5 x termica x1.5 (78x2.25)');
+}
+{
+  /* esporador muerto por el meteoro: calcinado, sin nube */
+  G.clsIdx=3;resetGame();
+  const s=addEnemy('spore',G.p.x+150,G.p.y);s.hp=10;s.maxhp=10;
+  castUlt(G.p);
+  for(let i=0;i<110;i++)updatePlayer(.016);
+  ok(G.clouds.length===0,'el esporador muerto por el meteoro calcina (sin nube)');
+}
+{
+  /* el meteoro detona las nubes de veneno de su radio */
+  G.clsIdx=3;resetGame();
+  const t=addEnemy('orc',G.p.x+150,G.p.y);t.hp=999;t.maxhp=999;
+  G.clouds.push({x:G.p.x+150,y:G.p.y,r:40,type:'poison',life:2,max:2,t:0,warn:0,track:0,dmg:6,tick:0});
+  castUlt(G.p);
+  for(let i=0;i<110;i++)updatePlayer(.016);
+  ok(G.clouds.length===0,'el meteoro detona las nubes de veneno del radio');
+}
+
+console.log('== v0.9.18 druida:uron de la tierra ==');
+{
+  G.clsIdx=5;resetGame();
+  ok(G.p.cls.id==='druid','clsIdx 5 es la druida');
+  castUlt(G.p);
+  ok(G.p.state==='ult'&&G.p.ult==='earthpull','la druida canaliza el uron de la tierra');
+  const e=addEnemy('orc',G.p.x+120,G.p.y);
+  const x0=e.x;
+  for(let i=0;i<35;i++)updatePlayer(.016);   /* hasta el impacto (0.5 s) */
+  for(let i=0;i<10;i++)updateEnemies(.016);  /* el deslizamiento de atraccion */
+  ok(e.x<x0-30,'los enemigos son atraidos hacia la druida');
+  ok(e.bindT>0,'los enemigos quedan enraizados (bindT)');
+  ok(e.slow>0,'los enemigos quedan ralentizados');
+}
+{
+  /* el root suspende la IA y entra en las aperturas universales */
+  G.clsIdx=5;resetGame();
+  const e=addEnemy('orc',G.p.x+100,G.p.y);
+  e.bindT=1.2;
+  ok(isOpenState(e),'enraizado entra en las aperturas (+50%)');
+  const x0=e.x;
+  for(let i=0;i<20;i++)updateEnemies(.016);
+  ok(Math.abs(e.x-x0)<5,'el enraizado no se mueve (IA suspendida)');
+}
+{
+  /* el uron hace 12 base y NO se auto-bonifica con su propio root */
+  G.clsIdx=5;resetGame();
+  const e=addEnemy('orc',G.p.x+100,G.p.y);e.hp=999;e.maxhp=999;
+  const hp0=e.hp;
+  castUlt(G.p);
+  for(let i=0;i<40;i++)updatePlayer(.016);
+  ok(Math.abs((hp0-e.hp)-12)<.5,'el uron hace 12 de dano base (sin auto-bonificacion)');
+}
+{
+  /* hiperalmadura: jefe y dragon no son atraidos ni enraizados, pero el dano si entra */
+  G.clsIdx=5;resetGame();
+  const b=addEnemy('boss',G.p.x+120,G.p.y);b.hp=9999;b.maxhp=9999;
+  castUlt(G.p);
+  for(let i=0;i<40;i++)updatePlayer(.016);
+  ok(!b.bindT,'el jefe no es enraizado (hiperalmadura)');
+  ok(b.hp<9999,'el jefe si recibe el dano del uron');
+}
+{
+  /* el DK enraizado no puede mantener su guardia: el dano entra completo */
+  G.clsIdx=0;resetGame();
+  const dk=addEnemy('deathknight',G.p.x+40,G.p.y);dk.hp=999;dk.maxhp=999;
+  dk.state='guard';dk.bindT=1.2;
+  const hp0=dk.hp;
+  damageEnemy(dk,10,0,{shake:0});
+  ok(Math.abs((hp0-dk.hp)-15)<.01,'el DK enraizado no pareea (dano entra + apertura x1.5 = 15)');
+}
+console.log('== v0.9.18 explorador: lluvia de flechas ==');
+{
+  G.clsIdx=6;resetGame();
+  ok(G.p.cls.id==='ranger','clsIdx 6 es el explorador');
+  const e=addEnemy('orc',G.p.x+150,G.p.y);e.hp=9999;e.maxhp=9999;
+  castUlt(G.p);
+  for(let i=0;i<100;i++)updatePlayer(.016);
+  ok(e.markT>0,'los enemigos alcanzados por la lluvia quedan marcados');
+  ok(e.hp<9999,'las flechas hacen dano');
+}
+{
+  /* la marca amplifica x1.3 tanto en melee como en habilidades */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);e.hp=999;e.maxhp=999;e.markT=3;
+  const hp0=e.hp;
+  G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
+  playerHits(ATTACKS.a1);
+  ok(Math.abs((hp0-e.hp)-8*1.3)<.01,'enemigo marcado recibe x1.3 en melee (8x1.3)');
+}
+{
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+100,G.p.y);e.hp=999;e.maxhp=999;e.markT=3;
+  const hp0=e.hp;
+  abDamage(e,10,0);
+  ok(Math.abs((hp0-e.hp)-13)<.01,'enemigo marcado recibe x1.3 en habilidades (10x1.3)');
+}
+{
+  /* la marca expira sola */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('orc',G.p.x+40,G.p.y);e.markT=.05;
+  updateEnemies(.1);
+  ok(e.markT===0,'la marca expira');
+}
+{
+  /* hiperalmadura: al jefe la lluvia le dana pero no lo marca */
+  G.clsIdx=6;resetGame();
+  const b=addEnemy('boss',G.p.x+150,G.p.y);b.hp=9999;b.maxhp=9999;
+  castUlt(G.p);
+  for(let i=0;i<100;i++)updatePlayer(.016);
+  ok(!b.markT,'el jefe no queda marcado (hiperalmadura)');
+  ok(b.hp<9999,'el jefe si recibe el dano de la lluvia');
+}
+{
+  /* humo de dibujo: los visuales nuevos (grietas, raices, sello, flechas, telegrafia)
+     se dibujan sin excepciones — una rara en draw() corrompe el canvas (ver AGENTS.md) */
+  G.clsIdx=5;resetGame();
+  addEnemy('orc',G.p.x+120,G.p.y);
+  castUlt(G.p);
+  for(let i=0;i<35;i++){updatePlayer(.016);updateEnemies(.016)}
+  try{draw();ok(true,'tirón: grietas, raices y polvo dibujan sin errores')}
+  catch(err){ok(false,'tirón draw lanzó: '+err.message)}
+  G.clsIdx=6;resetGame();
+  const m=addEnemy('orc',G.p.x+150,G.p.y);m.markT=3;
+  castUlt(G.p);
+  for(let i=0;i<20;i++){updatePlayer(.016);updateEnemies(.016)}
+  try{draw();ok(true,'lluvia: flechas, telegrafia y sello violeta dibujan sin errores')}
+  catch(err){ok(false,'lluvia draw lanzó: '+err.message)}
+}
+
+console.log('== v0.9.19 ajustes de playtest ==');
+{
+  /* bug del HUD: el cd del ultimate nunca tickea — el anillo se quedaba lleno */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);
+  ok(G.p.ultCd===35,'el torbellino arranca con cd 35');
+  for(let i=0;i<75;i++)updatePlayer(.016);   /* el giro dura 1 s */
+  ok(G.p.ultCd<35&&G.p.ultCd>33.5,'el cd del ultimate avanza tras el giro (ultCd='+G.p.ultCd.toFixed(1)+')');
+}
+{
+  /* el cd llega a 0 y el ultimate se puede relanzar */
+  G.clsIdx=2;resetGame();
+  castUlt(G.p);
+  for(let i=0;i<1300;i++)updatePlayer(.016);  /* 20.8 s > cd de 20 */
+  ok(G.p.ultCd===0,'el cd del manto llega a 0');
+  castUlt(G.p);
+  ok(G.p.veil>3,'con el cd a 0 el ultimate se puede relanzar');
+}
+{
+  /* las grietas del tirón salen hacia el facing de la druida (no centradas) */
+  G.clsIdx=5;resetGame();
+  G.p.facing=1;
+  earthpullImpact(G.p);
+  const c=G.fx.find(f=>f.k==='cracks');
+  ok(c&&c.dir===1,'las grietas llevan la direccion del facing');
+}
+{
+  /* humo de dibujo: los visuales reescritos (giro horizontal, meteoro diagonal,
+     sello dorado, telegrafias con guard de estado) dibujan sin excepciones */
+  G.clsIdx=0;resetGame();
+  castUlt(G.p);                       /* torbellino: giro + espada extendida */
+  updatePlayer(.016);
+  try{draw();ok(true,'torbellino horizontal dibuja sin errores')}
+  catch(err){ok(false,'torbellino draw lanzó: '+err.message)}
+  G.clsIdx=3;resetGame();
+  castUlt(G.p);
+  for(let i=0;i<70;i++)updatePlayer(.016);  /* canalizacion + caida del meteoro */
+  try{draw();ok(true,'meteoro diagonal dibuja sin errores')}
+  catch(err){ok(false,'meteoro draw lanzó: '+err.message)}
+  G.clsIdx=4;resetGame();
+  G.sanct={x:G.p.x,y:G.p.y,r:170,t:6,max:6};
+  try{draw();ok(true,'sello dorado del santuario dibuja sin errores')}
+  catch(err){ok(false,'santuario draw lanzó: '+err.message)}
+  /* telegrafia colgada: ult viejo con estado distinto de 'ult' no revienta al dibujar */
+  G.p.ult='arrowrain';G.p.ultTarget={x:G.p.x+100,y:G.p.y};G.p.state='idle';
+  try{draw();ok(true,'teleografia con estado colgado dibuja sin errores')}
+  catch(err){ok(false,'teleografia colgada draw lanzó: '+err.message)}
+}
+
+console.log('== v0.9.21: ajustes de balance de ultimates ==');
+{
+  /* paladin: la canalizacion del juicio baja a 0.4 s — impacta antes */
+  G.clsIdx=1;resetGame();
+  const e=addEnemy('skeleton',G.p.x+60,G.p.y);e.hp=999;e.maxhp=999;
+  castUlt(G.p);
+  for(let i=0;i<24;i++)updatePlayer(.016);  /* 0.384 s < 0.4 s: todavia no impacta */
+  ok(e.hp===999,'el juicio aun no impacta a los 0.38 s');
+  for(let i=0;i<3;i++)updatePlayer(.016);   /* 0.432 s > 0.4 s: ya impacta */
+  ok(e.hp<999,'el juicio impacta al cierre de la canalizacion de 0.4 s');
+}
+{
+  /* mago: canalizacion 0.5 s + caida 0.3 s — impacta a los ~0.8 s (v0.9.22, antes 1.3 s) */
+  G.clsIdx=3;resetGame();
+  const e=addEnemy('orc',G.p.x+150,G.p.y);e.hp=999;e.maxhp=999;
+  castUlt(G.p);
+  for(let i=0;i<33;i++)updatePlayer(.016);  /* 0.528 s: la roca apenas cae, aun no impacta */
+  ok(e.hp===999,'el meteoro aun no impacta a los 0.53 s (canalizacion 0.5 s)');
+  for(let i=0;i<22;i++)updatePlayer(.016);  /* 0.88 s > 0.8 s: ya cayo */
+  ok(e.hp<999,'el meteoro impacta a los ~0.8 s (canalizacion 0.5 s + caida 0.3 s)');
+}
+{
+  /* clerigo: el santuario siembra a los 0.5 s (antes 1 s) */
+  G.clsIdx=4;resetGame();
+  castUlt(G.p);
+  for(let i=0;i<30;i++)updatePlayer(.016);  /* 0.48 s < 0.5 s */
+  ok(G.sanct===null,'a los 0.48 s el santuario todavia no esta sembrado');
+  for(let i=0;i<3;i++)updatePlayer(.016);   /* 0.528 s > 0.5 s */
+  ok(G.sanct!==null,'a los 0.53 s el santuario ya esta sembrado (canalizacion 0.5 s)');
+}
+{
+  /* clerigo: el santuario cura 3 hp/s (antes ~1.5) */
+  G.clsIdx=4;resetGame();
+  G.p.hp=50;G.p.healAcc=0;
+  G.sanct={x:G.p.x,y:G.p.y,r:170,t:6,max:6};
+  for(let i=0;i<63;i++)updateSanct(.016);   /* ~1 s */
+  ok(G.p.hp===53,'el santuario cura 3 hp/s (50 -> 53 en ~1 s)');
+}
+{
+  /* druida: el uron es una linea estrecha hacia el facing (~550 x ~140, v0.9.22) —
+     300 al frente entra; 300 detras, 700 al frente y 120 de lado quedan fuera */
+  G.clsIdx=5;resetGame();
+  G.p.x=2000;G.p.facing=1;
+  const fr=addEnemy('orc',G.p.x+300,G.p.y);fr.hp=999;fr.maxhp=999;
+  const bk=addEnemy('orc',G.p.x-300,G.p.y);bk.hp=999;bk.maxhp=999;
+  const out=addEnemy('orc',G.p.x+700,G.p.y);out.hp=999;out.maxhp=999;
+  const side=addEnemy('orc',G.p.x+300,G.p.y+50);side.hp=999;side.maxhp=999;
+  const wide=addEnemy('orc',G.p.x+300,G.p.y+120);wide.hp=999;wide.maxhp=999;
+  earthpullImpact(G.p);
+  ok(fr.hp<999&&fr.bindT>0,'la grieta alcanza 300 px al frente');
+  ok(bk.hp===999,'la grieta NO agarra detras: 300 px atras queda fuera');
+  ok(out.hp===999,'la grieta no pasa de ~550 px al frente (700 queda fuera)');
+  ok(side.hp<999,'la grieta agarra hasta ~70 px de lado (50 entra)');
+  ok(wide.hp===999,'la grieta es estrecha: 120 px de lado queda fuera');
+}
+
+console.log('== v0.9.22: ballestero esqueleto y arquero orco ==');
+{
+  /* los dos francotiradores entraron al bestiario */
+  ok(EDEF.xbow&&EDEF.xbow.hp===20&&EDEF.oarch&&EDEF.oarch.hp===44,
+    'xbow (20 hp) y oarch (44 hp) existen en EDEF');
+}
+{
+  /* xbow kitea: con la ballesta enfriada conserva la distancia, no carga al melee */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('xbow',G.p.x+300,G.p.y);
+  e.shootCd=99;
+  const d0=Math.abs(G.p.x-e.x);
+  for(let i=0;i<60;i++)updateEnemies(1/60); /* ~1 s */
+  const d1=Math.abs(G.p.x-e.x);
+  ok(d1>=d0-5,'el ballestero conserva la distancia (no carga): '+d0.toFixed(0)+' -> '+d1.toFixed(0));
+}
+{
+  /* xbow: marca .45 s, suelta la saeta (con src) y recarga; la saeta hiere 18 (9 x2) */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('xbow',G.p.x+300,G.p.y);
+  e.shootCd=0;e.atkCd=99;
+  updateEnemies(1/60);
+  ok(e.state==='aim','el ballestero marca antes de disparar (telegrafo .45 s)');
+  for(let i=0;i<30;i++)updateEnemies(1/60);
+  ok(e.state==='reload'&&G.proj.length===1,'suelta la saeta y queda recargando');
+  ok(G.proj[0]&&G.proj[0].type==='xbolt'&&G.proj[0].src===e,'la saeta es del ballestero (pareable)');
+  const hp0=G.p.hp;
+  for(let i=0;i<70;i++)updateProj(1/60);
+  ok(G.p.hp===hp0-18,'la saeta hiere 18 (9 x ENEMY_DMG 2)');
+}
+{
+  /* la saeta pareada vuelve al ballestero y le hace daño */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('xbow',G.p.x+300,G.p.y);e.hp=999;e.maxhp=999;
+  const pr={x:G.p.x+20,y:G.p.y,z:24,vx:-340,vy:0,r:6,dmg:9,type:'xbolt',life:2.2,src:e};
+  G.proj.push(pr);
+  G.p.parryT=.2;
+  deflect(pr);
+  ok(pr.friendly===1&&pr.vx>0,'la saeta pareada vuelve al atacante');
+  const hp0=e.hp;
+  for(let i=0;i<90;i++)updateProj(1/60);
+  ok(e.hp<hp0,'la saeta devuelta hiere al ballestero');
+}
+{
+  /* oarch: clava el arco .55 s y suelta una salva de dos flechas (con src) */
+  G.clsIdx=0;resetGame();
+  const e=addEnemy('oarch',G.p.x+320,G.p.y);
+  e.shootCd=0;e.atkCd=99;
+  updateEnemies(1/60);
+  ok(e.state==='draw','el arquero orco clava el arco (telegrafo .55 s)');
+  for(let i=0;i<36;i++)updateEnemies(1/60);
+  ok(e.state==='reload'&&G.proj.length===2,'la salva son dos flechas');
+  ok(G.proj.every(p=>p.type==='earrow'&&p.src===e),'las flechas son del arquero (pareables)');
+  const hp0=G.p.hp;
+  for(let i=0;i<90;i++)updateProj(1/60);
+  ok(G.p.hp===hp0-20,'una flecha aterriza: 20 (10 x ENEMY_DMG 2; los i-frames comen la segunda)');
+}
+{
+  /* dibujo: los dois en cada estado relevante dibujan sin errores */
+  G.clsIdx=0;resetGame();
+  let err=null;
+  for(const st of ['walk','aim','reload','bash','swipe']){
+    const e=addEnemy('xbow',300,420);e.state=st;e.t=.2;
+    try{draw()}catch(ex){err='xbow/'+st+': '+ex.message}
+    G.enemies.length=0;
+  }
+  for(const st of ['walk','draw','reload','bash','swipe']){
+    const e=addEnemy('oarch',300,420);e.state=st;e.t=.2;
+    try{draw()}catch(ex){err='oarch/'+st+': '+ex.message}
+    G.enemies.length=0;
+  }
+  ok(err===null,'ballestero y arquero orco dibujan en todos sus estados'+(err?' — '+err:''));
 }
 
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
