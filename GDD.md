@@ -1,6 +1,6 @@
 # GDD — El Camino al Castillo Negro
 
-> Game Design Document · versión 1.24 (build v0.9.20)
+> Game Design Document · versión 1.25 (build v0.9.21)
 > Juego: slash-em-up / beat-em-up medieval con scrolling horizontal, progresión tipo Vampire Survivors y jefe final necromante.
 > Archivo único: `index.html` (Canvas 2D + JavaScript vanilla + WebAudio, **sin assets externos**).
 
@@ -190,17 +190,17 @@ mientras el cd se recupera (v0.9.19: `ultCd` por fin decaía).
 | Clase | Ultimate | Cd | Efecto |
 |---|---|---|---|
 | **Guerrero** | **Torbellino** | 35 s | Giro de 1 s que golpea todo a ~130 px: ×1.3 del fuerte repartido en 3 ticks, el último aturde a los golpeados, cuenta como fuerte para shatter (×2 contra congelado/petrificado en el primer tick), i-frames durante todo el giro y knockback hacia afuera. **Visual (v0.9.20):** barrido horizontal con profundidad — la estela (arcos achatados) queda detrás y la espada extendida barre **por detrás y por delante del cuerpo** segun la fase del giro (oclusión real); el sprite gira sobre su eje vertical con el ancho acotado a un minimo (nunca linea plana de canto), la capa ondea y el torso se balancea |
-| **Paladín** | **Juicio divino** | 45 s | Canalización 0.8 s (anillo dorado creciente = telegrafía), nova sagrada r~200 por ×3 del fuerte, atontona 1.5 s a los no-muertos dóciles, purifica nubes de veneno y apaga nubes de fuego del radio, cura +10 |
+| **Paladín** | **Juicio divino** | 45 s | Canalización 0.4 s (v0.9.21: antes 0.8 s — la mitad de tiempo; anillo dorado creciente = telegrafía), nova sagrada r~200 por ×3 del fuerte, atontona 1.5 s a los no-muertos dóciles, purifica nubes de veneno y apaga nubes de fuego del radio, cura +10 |
 | **Pícaro** | **Manto de sombras** | 20 s | 3.5 s invisible: los enemigos lo ignoran (dejan de perseguir/atacar y deambulan); proyectiles y hazards siguen pegando; **se rompe al aterrizar el primer golpe** (v0.9.19: no al atacar — así el crit por la espalda alcanza a pagar antes de que la IA despierte); el Necromante y el dragón siguen cazando |
-| **Mago** | **Meteoro** | 50 s | Canalización 1.0 s sobre el blanco de `aimTarget` (anillo en el suelo), roca que cae **en diagonal 45°** (~1.5× el diámetro del sol: r30 contra r20 — v0.9.19) en 0.6 s con estela de fuego y explota r~150 por ×3 del fuerte **de fuego**: ×1.5 a no-muertos/vegetales, fractura térmica (derrite el hielo), detona nubes de veneno y calcina esporadores |
-| **Clérigo** | **Santuario** | 40 s | Canalización 1.0 s y siembra **un círculo dorado con chispas resplandecientes** (r~170, 6 s — v0.9.19: antes el degradado verdoso se leía como veneno; ahora chispas que orbitan y parpadean + destellos en cruz + nova dorada al sembrarse): regen ~1.5/s al jugador dentro, desintoxica veneno/quemadura, purifica nubes que entran y **ralentiza ×0.8 a todos los no-jefe/no-dragón dentro** |
-| **Druida** | **Tirón de la tierra** | 30 s | Canalización 0.5 s (terremoto con **grietas que corren hacia el facing** — cono desde los pies, v0.9.19: antes era un estallido radial centrado — y enredaderas), atrae hacia la druida a todos en r~220, **enraíza 1.2 s** (entra en aperturas +50 %), 12 de daño + slow 2 s |
+| **Mago** | **Meteoro** | 50 s | Canalización 1.0 s sobre el blanco de `aimTarget` (anillo en el suelo), roca que cae **en diagonal 45°** (~1.5× el diámetro del sol: r30 contra r20 — v0.9.19) en **0.3 s** (v0.9.21: la caída tarda la mitad, antes 0.6 s) con estela de fuego y explota r~150 por ×3 del fuerte **de fuego**: ×1.5 a no-muertos/vegetales, fractura térmica (derrite el hielo), detona nubes de veneno y calcina esporadores |
+| **Clérigo** | **Santuario** | 40 s | Canalización 0.5 s (v0.9.21: antes 1.0 s — la mitad de tiempo) y siembra **un círculo dorado con chispas resplandecientes** (r~170, 6 s — v0.9.19: antes el degradado verdoso se leía como veneno; ahora chispas que orbitan y parpadean + destellos en cruz + nova dorada al sembrarse): regen **3/s** al jugador dentro (v0.9.21: antes ~1.5/s), desintoxica veneno/quemadura, purifica nubes que entran y **ralentiza ×0.8 a todos los no-jefe/no-dragón dentro** |
+| **Druida** | **Tirón de la tierra** | 30 s | Canalización 0.5 s (terremoto con **grietas que corren hacia el facing** — cono desde los pies, v0.9.19: antes era un estallido radial centrado — y enredaderas), atrae hacia la druida a todos en r~220 **(v0.9.21: el alcance se alarga ×2.5 hacia el facing — una gota de ~550 al frente y 220 a los lados/atrás; las grietas se estiran en el mismo eje)**, **enraíza 1.2 s** (entra en aperturas +50 %), 12 de daño + slow 2 s |
 | **Explorador** | **Lluvia de flechas** | 40 s | 1.5 s: ~14 flechas caen sobre r~130 del blanco de `aimTarget` en 1.2 s (la primera cae clavada en el blanco), ~9.5 físicas cada una; los alcanzados quedan **marcados 3 s (+30 % de daño recibido)** con sello violeta. **Telegrafía (v0.9.19):** elipse violeta 20 % más grande de diámetro, que se borra al interrumpirse la salva |
 
 Mecánicas de combate nuevas que acompañan a los ultimates:
 
 - **Crit por la espalda (sólo Pícaro, sólo melee):** golpear a un enemigo cuyo `facing` se
-  aleja del jugador (`|Δx|>10`) paga **×2**, y apila con la apertura (+50 %) y el riposte
+  aleja del jugador (`|Δx|>10`) paga **×3** (v0.9.21: antes ×2), y apila con la apertura (+50 %) y el riposte
   (gana el mayor). El facing queda fijo durante el windup/ataque y mientras la IA está
   suspendida (stagger/congelado/petrificado/enraizado), así que la jugada es colarse detrás
   de un enemigo comprometido — el Manto da la ventana segura. Cue: número blanco agrandado
@@ -892,3 +892,15 @@ hitboxes circulares en plano (x,y) con tolerancia de z; estados por máquina (`s
   del sprite sobre su eje vertical acota el ancho a un minimo (42 %) para que el cuerpo
   nunca sea una linea plana de canto; la capa ondea mas y el torso se balancea con el giro.
   Sin cambios de jugabilidad. Suite verde (80 aserciones).
+- **v0.9.21** — **Ajustes de balance de los ultimates** (§4.7), cinco pedidos de la tanda
+  de playtest: (1) el **Juicio divino del Paladín** canaliza la mitad — 0.8 s → **0.4 s**
+  (el anillo dorado de telegrafía crece ahora en la mitad de tiempo); (2) el **crit por la
+  espalda del Pícaro** sube de ×2 a **×3** (apilando con la apertura da ×4.5); (3) la
+  **caída del Meteoro del Mago** tarda la mitad — 0.6 s → **0.3 s** (el impacto llega a
+  los ~1.3 s en vez de 1.6 s; el anillo de telegrafía se reescala al nuevo tiempo); (4) el
+  **Santuario del Clérigo** canaliza la mitad (1.0 s → **0.5 s**) y su regeneración sube de
+  ~1.5/s a **3 hp/s**; (5) el **Tirón de la tierra del Druida** alarga su alcance **×2.5
+  hacia el facing** — una gota de ~550 px al frente y 220 a los lados/atrás (antes un
+  círculo r220); las grietas y el tirón/enraizado/daño siguen el mismo eje frontal. Suite
+  headless verde: 89 aserciones (9 nuevas — tiempos de Juicio/Meteoro/Santuario, la curación
+  de 3 hp/s y el alcance direccional del Tirón).

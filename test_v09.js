@@ -819,7 +819,7 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   ok(G.p.veil===0,'el primer golpe que aterriza si rompe el manto');
 }
 {
-  /* la jugada completa del pirico: velado, por la espalda — el crit x2 paga
+  /* la jugada completa del pirico: velado, por la espalda — el crit x3 paga
      y el manto cae justo al aterrizar (los enemigos giran despues del golpe) */
   G.clsIdx=2;resetGame();
   castUlt(G.p);
@@ -828,7 +828,7 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   e.hp=70;
   G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
   playerHits(ATTACKS.a1);
-  ok(Math.abs((70-e.hp)-16)<.01,'velado + espalda: el crit x2 paga (hp='+e.hp.toFixed(1)+')');
+  ok(Math.abs((70-e.hp)-24)<.01,'velado + espalda: el crit x3 paga (hp='+e.hp.toFixed(1)+')');
   ok(G.p.veil===0,'el manto cae al aterrizar el crit');
 }
 {
@@ -843,14 +843,14 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   ok(e.state==='walk','el orco velado no ataca (seguia en walk)');
 }
 {
-  /* espalda: enemigo mirando para el lado opuesto recibe x2, numero blanco agrandado */
+  /* espalda: enemigo mirando para el lado opuesto recibe x3, numero blanco agrandado */
   G.clsIdx=2;resetGame();
   const e=addEnemy('orc',G.p.x+40,G.p.y);
   e.facing=1; /* el jugador esta a la izquierda del orco: el orco le da la espalda */
   e.hp=70;
   G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
   playerHits(ATTACKS.a1);
-  ok(Math.abs((70-e.hp)-16)<.01,'golpear la espalda del pirico hace x2 (hp='+e.hp.toFixed(1)+')');
+  ok(Math.abs((70-e.hp)-24)<.01,'golpear la espalda del pirico hace x3 (hp='+e.hp.toFixed(1)+')');
   const t=G.texts[G.texts.length-1];
   ok(t.size>1&&t.c==='#fff','el crit sale como numero blanco agrandado');
 }
@@ -873,13 +873,13 @@ console.log('== v0.9.18 pirico: manto de sombras + crit por la espalda ==');
   ok(Math.abs((70-e.hp)-8)<.01,'el guerrero no tiene crit por la espalda');
 }
 {
-  /* espalda + apertura apilan (capas propias): x2 x x1.5 = x3 */
+  /* espalda + apertura apilan (capas propias): x3 x x1.5 = x4.5 */
   G.clsIdx=2;resetGame();
   const e=addEnemy('orc',G.p.x+40,G.p.y);
   e.facing=1;e.state='stagger';e.t=1;e.hp=70;
   G.p.facing=1;G.p.atk='a1';G.p.atkHits=new Set();
   playerHits(ATTACKS.a1);
-  ok(Math.abs((70-e.hp)-24)<.01,'espalda (x2) + apertura (x1.5) = x3');
+  ok(Math.abs((70-e.hp)-36)<.01,'espalda (x3) + apertura (x1.5) = x4.5');
 }
 
 console.log('== v0.9.18 clerigo: santuario + espeed ==');
@@ -902,7 +902,7 @@ console.log('== v0.9.18 clerigo: santuario + espeed ==');
   ok(G.p.state==='ult'&&G.p.ult==='sanctuary','el clerigo canaliza el santuario');
   ok(G.sanct===null,'durante la canalizacion el santuario aun no esta sembrado');
   for(let i=0;i<70;i++)updatePlayer(.016);
-  ok(G.sanct&&G.sanct.r===170&&Math.abs(G.sanct.t-6)<.1,'la canalizacion de 1 s siembra el santuario r170 por 6 s');
+  ok(G.sanct&&G.sanct.r===170&&Math.abs(G.sanct.t-6)<.1,'la canalizacion de 0.5 s siembra el santuario r170 por 6 s');
 }
 {
   G.clsIdx=4;resetGame();
@@ -1137,6 +1137,55 @@ console.log('== v0.9.19 ajustes de playtest ==');
   G.p.ult='arrowrain';G.p.ultTarget={x:G.p.x+100,y:G.p.y};G.p.state='idle';
   try{draw();ok(true,'teleografia con estado colgado dibuja sin errores')}
   catch(err){ok(false,'teleografia colgada draw lanzó: '+err.message)}
+}
+
+console.log('== v0.9.21: ajustes de balance de ultimates ==');
+{
+  /* paladin: la canalizacion del juicio baja a 0.4 s — impacta antes */
+  G.clsIdx=1;resetGame();
+  const e=addEnemy('skeleton',G.p.x+60,G.p.y);e.hp=999;e.maxhp=999;
+  castUlt(G.p);
+  for(let i=0;i<24;i++)updatePlayer(.016);  /* 0.384 s < 0.4 s: todavia no impacta */
+  ok(e.hp===999,'el juicio aun no impacta a los 0.38 s');
+  for(let i=0;i<3;i++)updatePlayer(.016);   /* 0.432 s > 0.4 s: ya impacta */
+  ok(e.hp<999,'el juicio impacta al cierre de la canalizacion de 0.4 s');
+}
+{
+  /* mago: la caida del meteoro baja a 0.3 s — impacta a los ~1.3 s (antes 1.6 s) */
+  G.clsIdx=3;resetGame();
+  const e=addEnemy('orc',G.p.x+150,G.p.y);e.hp=999;e.maxhp=999;
+  castUlt(G.p);
+  for(let i=0;i<85;i++)updatePlayer(.016);  /* 1.36 s > 1.3 s: ya cayo */
+  ok(e.hp<999,'el meteoro impacta a los ~1.3 s (caida de 0.3 s, antes 1.6 s)');
+}
+{
+  /* clerigo: el santuario siembra a los 0.5 s (antes 1 s) */
+  G.clsIdx=4;resetGame();
+  castUlt(G.p);
+  for(let i=0;i<30;i++)updatePlayer(.016);  /* 0.48 s < 0.5 s */
+  ok(G.sanct===null,'a los 0.48 s el santuario todavia no esta sembrado');
+  for(let i=0;i<3;i++)updatePlayer(.016);   /* 0.528 s > 0.5 s */
+  ok(G.sanct!==null,'a los 0.53 s el santuario ya esta sembrado (canalizacion 0.5 s)');
+}
+{
+  /* clerigo: el santuario cura 3 hp/s (antes ~1.5) */
+  G.clsIdx=4;resetGame();
+  G.p.hp=50;G.p.healAcc=0;
+  G.sanct={x:G.p.x,y:G.p.y,r:170,t:6,max:6};
+  for(let i=0;i<63;i++)updateSanct(.016);   /* ~1 s */
+  ok(G.p.hp===53,'el santuario cura 3 hp/s (50 -> 53 en ~1 s)');
+}
+{
+  /* druida: el uron se alarga x2.5 hacia el facing — 300 al frente entra, 300 detras no */
+  G.clsIdx=5;resetGame();
+  G.p.x=2000;G.p.facing=1;
+  const fr=addEnemy('orc',G.p.x+300,G.p.y);fr.hp=999;fr.maxhp=999;
+  const bk=addEnemy('orc',G.p.x-300,G.p.y);bk.hp=999;bk.maxhp=999;
+  const out=addEnemy('orc',G.p.x+700,G.p.y);out.hp=999;out.maxhp=999;
+  earthpullImpact(G.p);
+  ok(fr.hp<999&&fr.bindT>0,'el uron alcanza 300 px al frente (alargado x2.5)');
+  ok(bk.hp===999,'el uron NO se alarga hacia atras: 300 px detras queda fuera');
+  ok(out.hp===999,'el uron no pasa de ~550 px al frente (700 queda fuera)');
 }
 
 console.log(fails===0?'\\nTODO OK':'\\n'+fails+' FALLOS');
